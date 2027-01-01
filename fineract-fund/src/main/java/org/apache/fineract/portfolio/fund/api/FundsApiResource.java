@@ -35,14 +35,13 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.commands.domain.CommandWrapper;
-import org.apache.fineract.commands.service.CommandWrapperBuilder;
-import org.apache.fineract.commands.service.PortfolioCommandSourceWritePlatformService;
-import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
+import org.apache.fineract.command.core.CommandDispatcher;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
+import org.apache.fineract.portfolio.fund.command.FundCreateCommand;
+import org.apache.fineract.portfolio.fund.command.FundUpdateCommand;
 import org.apache.fineract.portfolio.fund.data.FundData;
 import org.apache.fineract.portfolio.fund.data.FundRequest;
+import org.apache.fineract.portfolio.fund.data.FundResponse;
 import org.apache.fineract.portfolio.fund.service.FundReadPlatformService;
 import org.springframework.stereotype.Component;
 
@@ -56,8 +55,7 @@ public class FundsApiResource {
 
     private final PlatformSecurityContext context;
     private final FundReadPlatformService readPlatformService;
-    private final DefaultToApiJsonSerializer<FundData> toApiJsonSerializer;
-    private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
+    private final CommandDispatcher dispatcher;
 
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
@@ -73,10 +71,10 @@ public class FundsApiResource {
     @Operation(summary = "Create a Fund", description = "Creates a Fund")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = FundRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = FundsApiResourceSwagger.PostFundsResponse.class)))
-    public CommandProcessingResult createFund(@Parameter(hidden = true) final FundRequest fundRequest) {
-        final CommandWrapper commandRequest = new CommandWrapperBuilder().createFund().withJson(toApiJsonSerializer.serialize(fundRequest))
-                .build();
-        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
+    public FundResponse createFund(@Parameter(hidden = true) final FundRequest fundRequest) {
+        var command = new FundCreateCommand();
+        command.setPayload(fundRequest);
+        return (FundResponse) dispatcher.dispatch(command).get();
     }
 
     @GET
@@ -96,10 +94,11 @@ public class FundsApiResource {
     @Operation(summary = "Update a Fund", description = "Updates the details of a fund.")
     @RequestBody(required = true, content = @Content(schema = @Schema(implementation = FundRequest.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = FundsApiResourceSwagger.PutFundsFundIdResponse.class)))
-    public CommandProcessingResult updateFund(@PathParam("fundId") @Parameter(description = "fundId") final Long fundId,
+    public FundResponse updateFund(@PathParam("fundId") @Parameter(description = "fundId") final Long fundId,
             @Parameter(hidden = true) final FundRequest fundRequest) {
-        final CommandWrapper commandRequest = new CommandWrapperBuilder().updateFund(fundId)
-                .withJson(toApiJsonSerializer.serialize(fundRequest)).build();
-        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
+        var command = new FundUpdateCommand();
+        command.setFundId(fundId);
+        command.setPayload(fundRequest);
+        return (FundResponse) dispatcher.dispatch(command).get();
     }
 }

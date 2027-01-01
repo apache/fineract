@@ -20,7 +20,6 @@ package org.apache.fineract.portfolio.fund.starter;
 
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.fund.domain.FundRepository;
-import org.apache.fineract.portfolio.fund.serialization.FundCommandFromApiJsonDeserializer;
 import org.apache.fineract.portfolio.fund.service.FundReadPlatformService;
 import org.apache.fineract.portfolio.fund.service.FundReadPlatformServiceImpl;
 import org.apache.fineract.portfolio.fund.service.FundWritePlatformService;
@@ -41,8 +40,7 @@ public class FundConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(FundWritePlatformService.class)
-    public FundWritePlatformService fundWritePlatformService(PlatformSecurityContext context,
-            FundCommandFromApiJsonDeserializer fromApiJsonDeserializer, FundRepository fundRepository) {
-        return new FundWritePlatformServiceJpaRepositoryImpl(context, fromApiJsonDeserializer, fundRepository);
+    public FundWritePlatformService fundWritePlatformService(FundRepository fundRepository) {
+        return new FundWritePlatformServiceJpaRepositoryImpl(fundRepository);
     }
 }
