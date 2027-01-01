@@ -75,6 +75,7 @@ import org.apache.fineract.infrastructure.core.data.DataValidatorBuilder;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.exception.PlatformServiceUnavailableException;
+import org.apache.fineract.infrastructure.core.persistence.AfterTransactionWork;
 import org.apache.fineract.infrastructure.core.serialization.DatatableCommandFromApiJsonDeserializer;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
@@ -270,22 +271,30 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
             jdbcTemplate.execute(sqlBuilder.toString());
             tableColumnReader.evict(datatableName);
 
-            // create indexes
-            if (multiRow) {
-                createFkIndex(datatableName, fkColumnName);
-            }
-            // in case of non-multirow, the primary key of the table is the FK and MySQL and PostgreSQL
-            // automatically puts an index onto it so no need to create it explicitly
+            try {
+                // create indexes
+                if (multiRow) {
+                    createFkIndex(datatableName, fkColumnName);
+                }
+                // in case of non-multirow, the primary key of the table is the FK and MySQL and PostgreSQL
+                // automatically puts an index onto it so no need to create it explicitly
 
-            createIndexesForTable(datatableName, columns);
-            registerDatatable(datatableName, entityName, entitySubType);
-            registerColumnCodeMapping(codeMappings);
+                createIndexesForTable(datatableName, columns);
+
+                registerDatatable(datatableName, entityName, entitySubType);
+                registerColumnCodeMapping(codeMappings);
+            } catch (final RuntimeException e) {
+                dropDatatableAfterRollback(datatableName);
+                throw e;
+            }
         } catch (final PersistenceException | DataAccessException e) {
             final Throwable realCause = e.getCause();
             final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
             final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors).resource(RESOURCE_DATATABLE);
 
-            if (realCause.getMessage().toLowerCase(Locale.ROOT).contains("duplicate column name")) {
+            // MySQL and MariaDB report "Duplicate column name", PostgreSQL "column ... specified more than once"
+            if (realCause.getMessage().toLowerCase(Locale.ROOT).contains("duplicate column name")
+                    || realCause.getMessage().contains("specified more than once")) {
                 baseDataValidator.reset().parameter(API_FIELD_NAME).failWithCode("duplicate.column.name");
             } else if ((realCause.getMessage().contains("Table") || realCause.getMessage().contains("relation"))
                     && realCause.getMessage().contains("already exists")) {
@@ -296,6 +305,8 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
                 baseDataValidator.reset().parameter("row").failWithCode("size.too.large");
             }
             baseDataValidator.throwValidationErrors();
+            // Any other failure must surface: the datatable was not created
+            throw e;
         }
 
         return new CommandProcessingResultBuilder() //
@@ -648,6 +659,19 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
         }
 
         sqlBuilder.append(", ");
+    }
+
+    // MySQL and MariaDB commit each DDL statement, so the rollback does not remove the table. Left in place it could
+    // not be deleted through the API, as it is not registered, and would block a retry with the same name. The drop
+    // commits as well, so it has to wait for the rollback of the registration.
+    private void dropDatatableAfterRollback(final String datatableName) {
+        if (!databaseTypeResolver.isMySQL()) {
+            return;
+        }
+        AfterTransactionWork.runAfterCompletion(() -> {
+            jdbcTemplate.execute("DROP TABLE " + sqlGenerator.escape(datatableName));
+            tableColumnReader.evict(datatableName);
+        });
     }
 
     private void createFkIndex(String datatableName, String fkColumnName) {
