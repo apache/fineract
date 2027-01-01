@@ -75,6 +75,10 @@ public class WorkingCapitalLoanUndoApprovalTest {
     @Mock
     private BusinessEventNotifierService businessEventNotifierService;
     @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
+    @Mock
     private WorkingCapitalLoan loan;
     @Mock
     private WorkingCapitalLoanProductRelatedDetails loanProductRelatedDetails;
@@ -84,7 +88,7 @@ public class WorkingCapitalLoanUndoApprovalTest {
     private JsonCommand command;
 
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanApprovalWriteServiceImpl writePlatformService;
 
     @BeforeEach
     public void setUp() {

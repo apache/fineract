@@ -81,6 +81,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Adjusting a transaction reverses it and books a replacement. When the reversal has to replay the history, the
@@ -171,11 +172,17 @@ class WorkingCapitalLoanAdjustByDeltaReplayTest {
 
     @Mock
     private Office office;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl writePlatformService;
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(writePlatformService, "transactionHelper",
+                new WorkingCapitalLoanTransactionHelper(paymentDetailService, transactionRepository));
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
         ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));

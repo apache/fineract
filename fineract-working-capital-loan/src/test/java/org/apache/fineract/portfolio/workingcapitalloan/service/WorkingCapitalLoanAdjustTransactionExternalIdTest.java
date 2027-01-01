@@ -79,6 +79,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Adjusting by transaction external id: the replacement can inherit the adjusted transaction's own external id, and a
@@ -170,11 +171,17 @@ class WorkingCapitalLoanAdjustTransactionExternalIdTest {
 
     @Mock
     private Office office;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl writePlatformService;
 
     @BeforeEach
     void setUp() {
+        ReflectionTestUtils.setField(writePlatformService, "transactionHelper",
+                new WorkingCapitalLoanTransactionHelper(paymentDetailService, transactionRepository));
         ThreadLocalContextUtil.setTenant(new FineractPlatformTenant(1L, "default", "Default", "UTC", null));
         ThreadLocalContextUtil.setActionContext(ActionContext.DEFAULT);
         ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, BUSINESS_DATE)));

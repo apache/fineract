@@ -144,6 +144,14 @@ class WorkingCapitalLoanUndoReopenNearBreachTest {
     private WorkingCapitalLoanTransactionFinder transactionFinder;
     @Mock
     private WorkingCapitalLoanChargeWaiverDomainService chargeWaiverDomainService;
+    @Mock
+    private WorkingCapitalLoanBalanceUpdater balanceUpdater;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
+    @Mock
+    private WorkingCapitalLoanTransactionHelper transactionHelper;
 
     @Mock
     private WorkingCapitalLoan loan;
@@ -159,7 +167,7 @@ class WorkingCapitalLoanUndoReopenNearBreachTest {
     @Mock
     private PlatformSecurityContext context;
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl writePlatformService;
+    private WorkingCapitalLoanTransactionAdjustmentWriteServiceImpl writePlatformService;
 
     private final AtomicReference<LoanStatus> status = new AtomicReference<>();
 

@@ -49,9 +49,15 @@ class WorkingCapitalLoanDiscountFeeDisbursementLookupTest {
 
     @Mock
     private WorkingCapitalLoanTransactionRepository transactionRepository;
+    @Mock
+    private WorkingCapitalLoanNoteHelper noteHelper;
+    @Mock
+    private WorkingCapitalLoanEventNotifier eventNotifier;
+    @Mock
+    private WorkingCapitalLoanTransactionHelper transactionHelper;
 
     @InjectMocks
-    private WorkingCapitalLoanWritePlatformServiceImpl service;
+    private WorkingCapitalLoanDisbursementWriteServiceImpl service;
 
     @Test
     void resolveRelatedDisbursementTransaction_idOnly_returnsTheDisbursementFoundById() {
