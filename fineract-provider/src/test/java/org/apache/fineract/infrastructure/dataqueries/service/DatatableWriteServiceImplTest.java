@@ -21,6 +21,7 @@ package org.apache.fineract.infrastructure.dataqueries.service;
 import static org.apache.fineract.query.QXRegisteredTable.xRegisteredTable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -57,10 +58,12 @@ import com.querydsl.sql.SQLQueryFactory;
 import com.querydsl.sql.SQLTemplates;
 import com.querydsl.sql.dml.SQLDeleteClause;
 import com.querydsl.sql.dml.SQLInsertClause;
+import com.querydsl.sql.spring.SpringExceptionTranslator;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -89,6 +92,7 @@ import org.apache.fineract.infrastructure.event.business.service.BusinessEventNo
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.TableColumnReader;
 import org.apache.fineract.portfolio.search.service.SearchUtil;
+import org.apache.fineract.querydsl.ddl.AlterTableClause;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -99,6 +103,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -161,6 +167,82 @@ class DatatableWriteServiceImplTest {
     @BeforeEach
     void setUp() {
         underTest = new DatatableWriteServiceImpl(datatableSchemaService, datatableEntryWriteService);
+    }
+
+    private Statement prepareDrop(final SQLTemplates templates) throws SQLException {
+        mockEmptyDatatable();
+        final Configuration configuration = new Configuration(templates);
+        configuration.setExceptionTranslator(new SpringExceptionTranslator());
+        final Connection connection = mock(Connection.class);
+        final Statement statement = mock(Statement.class);
+        when(queryFactory.getConfiguration()).thenReturn(configuration);
+        when(queryFactory.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
+        return statement;
+    }
+
+    @Test
+    void propagatesMySqlUnknownTableDuringDrop() throws SQLException {
+        final Statement statement = prepareDrop(MySQLTemplates.DEFAULT);
+        final SQLException cause = new SQLException("Unknown table 'dt_test_loan'", "42S02");
+        when(statement.execute("DROP TABLE `dt_test_loan`")).thenThrow(cause);
+
+        assertDropFailure(cause);
+    }
+
+    @Test
+    void propagatesPostgreSqlUndefinedTableDuringDrop() throws SQLException {
+        final Statement statement = prepareDrop(PostgreSQLTemplates.DEFAULT);
+        final SQLException cause = new SQLException("relation \"dt_test_loan\" does not exist", "42P01");
+        when(statement.execute("DROP TABLE \"dt_test_loan\"")).thenThrow(cause);
+
+        assertDropFailure(cause);
+    }
+
+    private void assertDropFailure(final SQLException cause) {
+        final DataAccessException failure = assertThrows(DataAccessException.class, () -> underTest.deleteDatatable(DATATABLE_NAME));
+
+        assertSame(cause, failure.getMostSpecificCause());
+        verify(tableColumnReader, never()).evict(DATATABLE_NAME);
+    }
+
+    @Test
+    void doesNotInterpretTheTableNameAsAnErrorMessage() throws SQLException {
+        final Statement statement = prepareDrop(PostgreSQLTemplates.DEFAULT);
+        final SQLException cause = new SQLException("cannot drop table \"Unknown table\" because other objects depend on it", "2BP01");
+        when(statement.execute("DROP TABLE \"Unknown table\"")).thenThrow(cause);
+
+        final DataAccessException failure = assertThrows(DataAccessException.class, () -> underTest.deleteDatatable("Unknown table"));
+
+        assertSame(cause, failure.getMostSpecificCause());
+        verify(tableColumnReader, never()).evict("Unknown table");
+    }
+
+    @Test
+    void propagatesDeregistrationFailureBeforeDrop() {
+        mockEmptyDatatable();
+        final DataIntegrityViolationException failure = new DataIntegrityViolationException("Registration still referenced");
+        when(jdbcTemplate.update("DELETE FROM x_registered_table WHERE registered_table_name = ?", DATATABLE_NAME)).thenThrow(failure);
+
+        assertSame(failure, assertThrows(DataIntegrityViolationException.class, () -> underTest.deleteDatatable(DATATABLE_NAME)));
+
+        verify(queryFactory, never()).getConnection();
+        verify(tableColumnReader, never()).evict(DATATABLE_NAME);
+    }
+
+    @Test
+    void propagatesMappingCleanupFailureAfterDropWithoutEvictingHeaders() throws SQLException {
+        final Statement statement = prepareDrop(MySQLTemplates.DEFAULT);
+        when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(true);
+        final DataIntegrityViolationException failure = new DataIntegrityViolationException("Mapping cleanup failed");
+        when(queryFactory.delete(any(RelationalPath.class))).thenReturn(sqlDeleteClause);
+        when(sqlDeleteClause.where(any(Predicate.class))).thenReturn(sqlDeleteClause);
+        when(sqlDeleteClause.execute()).thenThrow(failure);
+
+        assertSame(failure, assertThrows(DataIntegrityViolationException.class, () -> underTest.deleteDatatable(DATATABLE_NAME)));
+
+        verify(statement).execute("DROP TABLE `dt_test_loan`");
+        verify(tableColumnReader, never()).evict(DATATABLE_NAME);
     }
 
     @Test
@@ -286,35 +368,33 @@ class DatatableWriteServiceImplTest {
     }
 
     @Test
-    void testDeleteDatatableUsesQuerydslForColumnCodeMappings() {
+    void testDeleteDatatableUsesQuerydslForColumnCodeMappings() throws SQLException {
         when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(true);
-        when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
-        mockEmptyDatatable();
+        final Statement statement = prepareDrop(PostgreSQLTemplates.DEFAULT);
         when(queryFactory.delete(any(RelationalPath.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.where(any(Predicate.class))).thenReturn(sqlDeleteClause);
         when(sqlDeleteClause.execute()).thenReturn(1L);
 
         datatableSchemaService.deleteDatatable("Test Data");
 
-        InOrder inOrder = inOrder(jdbcTemplate, sqlDeleteClause);
-        inOrder.verify(jdbcTemplate).execute("DROP TABLE \"Test Data\"");
-        ArgumentCaptor<Predicate> predicateCaptor = ArgumentCaptor.forClass(Predicate.class);
+        final InOrder inOrder = inOrder(statement, sqlDeleteClause);
+        inOrder.verify(statement).execute("DROP TABLE \"Test Data\"");
+        final ArgumentCaptor<Predicate> predicateCaptor = ArgumentCaptor.forClass(Predicate.class);
         inOrder.verify(sqlDeleteClause).where(predicateCaptor.capture());
         inOrder.verify(sqlDeleteClause).execute();
-        Operation<?> likePredicate = (Operation<?>) predicateCaptor.getValue();
+        final Operation<?> likePredicate = (Operation<?>) predicateCaptor.getValue();
         assertEquals(Ops.LIKE, likePredicate.getOperator());
         assertEquals("test_data_%", ((Constant<?>) likePredicate.getArg(1)).getConstant());
     }
 
     @Test
-    void testDeleteDatatableSkipsMappingDeleteWhenConstraintApproachDisabled() {
+    void testDeleteDatatableSkipsMappingDeleteWhenConstraintApproachDisabled() throws SQLException {
         when(configurationDomainService.isConstraintApproachEnabledForDatatables()).thenReturn(false);
-        when(sqlGenerator.escape("Test Data")).thenReturn("\"Test Data\"");
-        mockEmptyDatatable();
+        final Statement statement = prepareDrop(PostgreSQLTemplates.DEFAULT);
 
         datatableSchemaService.deleteDatatable("Test Data");
 
-        verify(jdbcTemplate).execute("DROP TABLE \"Test Data\"");
+        verify(statement).execute("DROP TABLE \"Test Data\"");
         verify(queryFactory, never()).delete(any(RelationalPath.class));
     }
 
@@ -358,30 +438,26 @@ class DatatableWriteServiceImplTest {
     @Test
     void testParseDatatableColumnForDropUsesParameterizedFKLookup() {
         when(databaseTypeResolver.isMySQL()).thenReturn(true);
-        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyString(), anyString())).thenReturn(0);
 
-        JsonObject column = new JsonObject();
+        final JsonObject column = new JsonObject();
         column.addProperty("name", "test_col");
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(MySQLTemplates.DEFAULT));
+        final AlterTableClause alter = new AlterTableClause(queryFactory, DATATABLE_NAME);
 
-        StringBuilder sqlBuilder = new StringBuilder();
-        StringBuilder constrainBuilder = new StringBuilder();
-        List<String> codeMappings = new ArrayList<>();
+        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, alter, new ArrayList<String>());
 
-        ReflectionTestUtils.invokeMethod(datatableSchemaService, "parseDatatableColumnForDrop", column, sqlBuilder, DATATABLE_NAME, constrainBuilder,
-                codeMappings);
-
-        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param1Captor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> param2Captor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> param1Captor = ArgumentCaptor.forClass(String.class);
+        final ArgumentCaptor<String> param2Captor = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).queryForObject(sqlCaptor.capture(), eq(Integer.class), param1Captor.capture(), param2Captor.capture());
 
-        String sql = sqlCaptor.getValue();
+        final String sql = sqlCaptor.getValue();
         assertTrue(sql.contains("i.TABLE_NAME = ?"), "SQL should use ? placeholder for TABLE_NAME");
         assertTrue(sql.contains("i.CONSTRAINT_NAME = ?"), "SQL should use ? placeholder for CONSTRAINT_NAME");
         assertFalse(sql.contains("'" + DATATABLE_NAME + "'"), "SQL should not contain concatenated table name");
         assertEquals(DATATABLE_NAME, param1Captor.getValue(), "First param should be the table name");
-        assertTrue(param2Captor.getValue().startsWith("fk_"), "Second param should be the FK constraint name");
+        assertEquals("fk_dt_test_loan_test_col", param2Captor.getValue(), "Second param should be the FK constraint name");
     }
 
     @Test
@@ -550,12 +626,17 @@ class DatatableWriteServiceImplTest {
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
+        verify(queryFactory, never()).getConnection();
         verify(jdbcTemplate, never()).execute(anyString());
     }
 
     @Test
-    void testUpdateDatatableDropColumnSucceedsWhenColumnHasOnlyNullValues() {
-        SQLQuery<Long> sqlQuery = setupDropColumnMocks(0L);
+    void testUpdateDatatableDropColumnSucceedsWhenColumnHasOnlyNullValues() throws SQLException {
+        final SQLQuery<Long> sqlQuery = setupDropColumnMocks(0L);
+        final Connection connection = mock(Connection.class);
+        final Statement statement = mock(Statement.class);
+        when(queryFactory.getConnection()).thenReturn(connection);
+        when(connection.createStatement()).thenReturn(statement);
         JsonCommand command = mock(JsonCommand.class);
 
         underTest.updateDatatable(DATATABLE_NAME, command);
@@ -564,7 +645,7 @@ class DatatableWriteServiceImplTest {
         verify(sqlQuery).from(any(Expression.class));
         verify(sqlQuery).where(any(Predicate.class));
         verify(sqlQuery).fetchOne();
-        verify(jdbcTemplate).execute(argThat((String sql) -> sql.startsWith("ALTER TABLE ")));
+        verify(statement).execute("ALTER TABLE \"dt_test_loan\" DROP COLUMN \"note\"");
     }
 
     @Test
@@ -603,6 +684,8 @@ class DatatableWriteServiceImplTest {
             String quote = templates instanceof MySQLTemplates ? "`" : "\"";
             List<String> executedSql = new ArrayList<>();
             Connection connection = mock(Connection.class);
+            final Statement ddl = mock(Statement.class);
+            when(connection.createStatement()).thenReturn(ddl);
             PreparedStatement statement = mock(PreparedStatement.class);
             ResultSet resultSet = mock(ResultSet.class);
             when(connection.prepareStatement(anyString())).thenAnswer(invocation -> {
@@ -634,6 +717,7 @@ class DatatableWriteServiceImplTest {
 
             schemaServiceWithRealFactory.updateDatatable(DATATABLE_NAME, mock(JsonCommand.class));
 
+            verify(ddl).execute("ALTER TABLE " + quote + DATATABLE_NAME + quote + " DROP COLUMN " + quote + "columnWithNull" + quote);
             assertEquals(2, executedSql.size());
             String sql = executedSql.get(1);
             assertTrue(sql.toLowerCase(Locale.ROOT).contains("select count(*)"), "Unexpected SQL: " + sql);
@@ -662,6 +746,7 @@ class DatatableWriteServiceImplTest {
         when(searchUtil.mapHeadersToName(any())).thenReturn(Map.of());
 
         SQLQuery<Long> sqlQuery = mock(SQLQuery.class);
+        when(queryFactory.getConfiguration()).thenReturn(new Configuration(PostgreSQLTemplates.DEFAULT));
         SQLQuery<Long> rowCountQuery = mock(SQLQuery.class);
         when(queryFactory.select(Wildcard.count)).thenReturn(rowCountQuery, sqlQuery);
         when(rowCountQuery.from(any(Expression.class))).thenReturn(rowCountQuery);
@@ -674,7 +759,8 @@ class DatatableWriteServiceImplTest {
 
     @SuppressWarnings("unchecked")
     private void mockEmptyDatatable() {
-        SQLQuery<Long> rowCountQuery = mock(SQLQuery.class);
+        when(sqlGenerator.escape(anyString())).thenAnswer(invocation -> "\"" + invocation.getArgument(0) + "\"");
+        final SQLQuery<Long> rowCountQuery = mock(SQLQuery.class);
         when(queryFactory.select(Wildcard.count)).thenReturn(rowCountQuery);
         when(rowCountQuery.from(any(Expression.class))).thenReturn(rowCountQuery);
         when(rowCountQuery.fetchOne()).thenReturn(0L);
