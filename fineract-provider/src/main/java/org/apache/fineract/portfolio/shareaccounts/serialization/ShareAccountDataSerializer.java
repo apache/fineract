@@ -1133,6 +1133,9 @@ public class ShareAccountDataSerializer {
             baseDataValidator.reset().parameter(ShareAccountApiConstants.closeddate_paramname).value(closedDate)
                     .failWithCodeNoParameterAddedToErrorCode("share.account.cannot.be.closed.before.existing.transactions");
         }
+        if (!account.getPendingForApprovalSharePurchaseTransactions().isEmpty()) {
+            baseDataValidator.failWithCodeNoParameterAddedToErrorCode("share.account.cannot.be.closed.with.pending.purchases");
+        }
 
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);

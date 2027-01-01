@@ -145,6 +145,7 @@ public class AccountsApiResource {
             + "Rejects share application so long as its in 'Submitted and pending approval' state.\n\n" + "Activate a share account:\n\n"
             + "Results in an approved share application being converted into an 'active' share account.\n\n" + "Close a share account:\n\n"
             + "Results in an Activated share application being converted into an 'closed' share account.\n" + "\n"
+            + "An account with additional shares that are pending approval cannot be closed. Approve or reject these shares first.\n\n"
             + "closedDate is closure date of share account\n\n" + "Mandatory Fields: dateFormat,locale,closedDate\n\n"
             + "Apply additional shares on a share account:\n\n" + "requestedDate is requsted date of share purchase\n" + "\n"
             + "requestedShares is number of shares to be purchase\n\n"

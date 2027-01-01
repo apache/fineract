@@ -41,13 +41,14 @@ import org.junit.jupiter.api.function.Executable;
 
 /**
  * Additional shares are added to a share account once, however often the approval is sent, and only while the account
- * is active.
+ * is active. An account is closed only after each of its purchases is approved or rejected.
  */
 public class ShareAccountAdditionalSharesTest extends FeignSavingsTestBase {
 
     private static final String DATE = "01 January 2026";
     private static final String NOT_PENDING = "validation.msg.sharesaccount.requestedShares.is.not.pending.for.approval";
     private static final String NOT_ACTIVE = "validation.msg.sharesaccount.is.not.in.active.state";
+    private static final String PENDING_PURCHASES = "validation.msg.sharesaccount.share.account.cannot.be.closed.with.pending.purchases";
     private static final String APPROVED = "approved";
     private static final long SHARES = 20L;
     private static final int PARALLEL_APPROVALS = 6;
@@ -111,15 +112,19 @@ public class ShareAccountAdditionalSharesTest extends FeignSavingsTestBase {
     }
 
     @Test
-    public void pendingPurchaseIsRefusedAfterTheAccountIsClosed() {
+    public void accountIsNotClosedWhileAPurchaseIsPending() {
         runAt(DATE, () -> {
             Long shareAccountId = applyForShares(shareAccountHelper.createShareProduct(FeignShareAccountHelper.defaultShareProduct()));
             approve(shareAccountId);
             activate(shareAccountId);
             shareAccountHelper.applyAdditionalShares(shareAccountId, 5L, DATE, SavingsTestData.DATETIME_PATTERN, "en");
             Long purchaseId = latestPurchase(shareAccountId).getId();
-            shareAccountHelper.close(shareAccountId, DATE, "closed", SavingsTestData.DATETIME_PATTERN, "en");
 
+            assertRefused(PENDING_PURCHASES, () -> close(shareAccountId));
+            assertShares(shareAccountId, 20, 5);
+
+            shareAccountHelper.rejectAdditionalShares(shareAccountId, purchaseId);
+            close(shareAccountId);
             assertRefused(NOT_ACTIVE, () -> shareAccountHelper.approveAdditionalShares(shareAccountId, purchaseId));
             assertRefused(NOT_ACTIVE, () -> shareAccountHelper.rejectAdditionalShares(shareAccountId, purchaseId));
             assertShares(shareAccountId, 0, 0);
@@ -183,6 +188,10 @@ public class ShareAccountAdditionalSharesTest extends FeignSavingsTestBase {
 
     private void approve(Long shareAccountId) {
         shareAccountHelper.approve(shareAccountId, DATE, "approved", SavingsTestData.DATETIME_PATTERN, "en");
+    }
+
+    private void close(Long shareAccountId) {
+        shareAccountHelper.close(shareAccountId, DATE, "closed", SavingsTestData.DATETIME_PATTERN, "en");
     }
 
     private void activate(Long shareAccountId) {
