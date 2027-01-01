@@ -124,10 +124,14 @@ public class FeignLoanHelper {
     }
 
     public PostLoanProductsResponse createSimpleLoanProduct() {
+        return createSimpleLoanProduct("USD");
+    }
+
+    public PostLoanProductsResponse createSimpleLoanProduct(String currencyCode) {
         PostLoanProductsRequest request = new PostLoanProductsRequest()//
                 .name("Simple Loan Product " + System.currentTimeMillis())//
                 .shortName(Utils.uniqueRandomStringGenerator("", 8))//
-                .currencyCode("USD")//
+                .currencyCode(currencyCode)//
                 .digitsAfterDecimal(2)//
                 .inMultiplesOf(1)//
                 .principal(10000.0)//
