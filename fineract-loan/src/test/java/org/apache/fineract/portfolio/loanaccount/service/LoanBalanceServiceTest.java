@@ -35,6 +35,7 @@ import org.apache.fineract.organisation.monetary.domain.MoneyHelper;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanproduct.LoanProductConstants;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -131,6 +132,88 @@ class LoanBalanceServiceTest {
 
         assertThat(service.getReceivableInterest(loan, TODAY).getAmount()).isEqualByComparingTo("40");
         assertThat(service.getReceivableInterest(loan, TODAY, waiverBeingAdjusted).getAmount()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void totalOverpaymentLeavesOutAnInterestWaiverThatTheAdvancedStrategyPaidOnTheInstallments() {
+        // 630.30 is paid on the installments, 5 of it by the interest waiver, and 700 was repaid.
+        // Only the repayment is money received, so 700 - (630.30 - 5) = 74.70 is overpaid.
+        Loan loan = loanWithInstallmentsPaid(LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY, "700", "600", "30.30", "0",
+                waiverOfAmount("5"));
+
+        Money overpayment = service.calculateTotalOverpayment(loan);
+
+        assertThat(overpayment.getAmount()).isEqualByComparingTo("74.70");
+    }
+
+    @Test
+    void totalOverpaymentKeepsTheInterestWaiverOutOfThePaidAmountForOtherStrategies() {
+        // Other strategies book a waiver as interest waived, not as paid: 600 + 28.30 paid, 2 waived, 700 repaid.
+        Loan loan = loanWithInstallmentsPaid("creocore-strategy", "700", "600", "28.30", "2", waiverOfAmount("2"));
+
+        Money overpayment = service.calculateTotalOverpayment(loan);
+
+        assertThat(overpayment.getAmount()).isEqualByComparingTo("71.70");
+    }
+
+    @Test
+    void totalOverpaymentLeavesOutAnInterestWaiverThatIsWhollyUnused() {
+        // 1200 was repaid and it alone pays the 1022.86 on the installments. The waiver of 5 is all overpayment portion
+        // and was never received, so 1200 - 1022.86 = 177.14 is overpaid.
+        Loan loan = loanWithInstallmentsPaid(LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY, "1200", "1000", "22.86", "0",
+                waiverOfAmount("5", "5"));
+
+        Money overpayment = service.calculateTotalOverpayment(loan);
+
+        assertThat(overpayment.getAmount()).isEqualByComparingTo("177.14");
+    }
+
+    @Test
+    void totalOverpaymentLeavesOutTheUnusedPartOfAnInterestWaiver() {
+        // 3 of the waiver of 5 is used on the installments and 2 is unused: 1200 - (1022.86 - 3) = 180.14 is overpaid.
+        Loan loan = loanWithInstallmentsPaid(LoanProductConstants.ADVANCED_PAYMENT_ALLOCATION_STRATEGY, "1200", "1000", "22.86", "0",
+                waiverOfAmount("5", "2"));
+
+        Money overpayment = service.calculateTotalOverpayment(loan);
+
+        assertThat(overpayment.getAmount()).isEqualByComparingTo("180.14");
+    }
+
+    private static Loan loanWithInstallmentsPaid(String strategyCode, String repaid, String principalPaid, String interestPaid,
+            String interestWaived, LoanTransaction... transactions) {
+        // built before stubbing: Money.of calls the statically mocked MoneyHelper
+        Money totalRepaid = Money.of(USD, new BigDecimal(repaid));
+        Money principal = Money.of(USD, new BigDecimal(principalPaid));
+        Money interest = Money.of(USD, new BigDecimal(interestPaid));
+        Money waived = Money.of(USD, new BigDecimal(interestWaived));
+        Money zero = Money.zero(USD);
+        LoanRepaymentScheduleInstallment installment = mock(LoanRepaymentScheduleInstallment.class);
+        when(installment.getPrincipalCompleted(USD)).thenReturn(principal);
+        when(installment.getInterestPaid(USD)).thenReturn(interest);
+        when(installment.getInterestWaived(USD)).thenReturn(waived);
+        when(installment.getFeeChargesPaid(USD)).thenReturn(zero);
+        when(installment.getPenaltyChargesPaid(USD)).thenReturn(zero);
+        Loan loan = mock(Loan.class);
+        when(loan.getCurrency()).thenReturn(USD);
+        when(loan.getTransactionProcessingStrategyCode()).thenReturn(strategyCode);
+        when(loan.getTotalPaidInRepayments()).thenReturn(totalRepaid);
+        when(loan.getRepaymentScheduleInstallments()).thenReturn(List.of(installment));
+        when(loan.getLoanTransactions()).thenReturn(List.of(transactions));
+        return loan;
+    }
+
+    private static LoanTransaction waiverOfAmount(String amount) {
+        return waiverOfAmount(amount, "0");
+    }
+
+    private static LoanTransaction waiverOfAmount(String amount, String unused) {
+        Money waivedAmount = Money.of(USD, new BigDecimal(amount));
+        Money overPaymentPortion = Money.of(USD, new BigDecimal(unused));
+        LoanTransaction transaction = mock(LoanTransaction.class);
+        when(transaction.isInterestWaiver()).thenReturn(true);
+        when(transaction.getAmount(USD)).thenReturn(waivedAmount);
+        when(transaction.getOverPaymentPortion(USD)).thenReturn(overPaymentPortion);
+        return transaction;
     }
 
     private static LoanTransaction waiver(String interest) {
