@@ -556,9 +556,18 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             final List<LoanTransaction> alreadyProcessedTransactions) {
         final LocalDate interestRateChangeSubmittedOnDate = termVariationsData.getTermVariationApplicableFrom();
         final int repaymentPeriodsToAdd = termVariationsData.getDecimalValue().intValue();
+        final Loan loan = installments.getFirst().getLoan();
+        final boolean reAgeAlreadyProcessed = alreadyProcessedTransactions.stream().anyMatch(t -> t.isReAge() && t.isNotReversed());
+        final boolean canUseEmiCalculator = !reAgeAlreadyProcessed || loan.isInterestBearingAndInterestRecalculationEnabled();
+
+        if (!canUseEmiCalculator) {
+            handleExtraRepaymentPeriodWithoutEmiCalculator(installments, interestRateChangeSubmittedOnDate, repaymentPeriodsToAdd,
+                    alreadyProcessedTransactions, loan);
+            return;
+        }
+
         emiCalculator.addRepaymentPeriods(scheduleModel, interestRateChangeSubmittedOnDate, repaymentPeriodsToAdd,
                 EMICalculatorDataMapper.toProcessedTransactionDataList(alreadyProcessedTransactions));
-        final Loan loan = installments.getFirst().getLoan();
 
         int nextInstallmentNumber = installments.stream().mapToInt(LoanRepaymentScheduleInstallment::getInstallmentNumber).max().orElse(0)
                 + 1;
@@ -576,6 +585,74 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
             }
         }
         processInterestRateChangeOnInstallments(scheduleModel, interestRateChangeSubmittedOnDate, installments);
+        reprocessInstallments(installments);
+    }
+
+    private void handleExtraRepaymentPeriodWithoutEmiCalculator(final List<LoanRepaymentScheduleInstallment> installments,
+            final LocalDate rescheduleFromDate, final int repaymentPeriodsToAdd, final List<LoanTransaction> alreadyProcessedTransactions,
+            final Loan loan) {
+        if (repaymentPeriodsToAdd <= 0) {
+            return;
+        }
+        final Optional<LoanRepaymentScheduleInstallment> lastRegularInstallmentOpt = installments.stream()
+                .filter(i -> !i.isDownPayment() && !i.isAdditional())
+                .max(Comparator.comparing(LoanRepaymentScheduleInstallment::getDueDate));
+        if (lastRegularInstallmentOpt.isEmpty()) {
+            return;
+        }
+
+        final Optional<LoanTransaction> lastActiveReAgeTransaction = findLastActiveReAgeTransactionIn(alreadyProcessedTransactions);
+        final Integer repayEvery = lastActiveReAgeTransaction.map(t -> t.getLoanReAgeParameter().getFrequencyNumber())
+                .orElse(loan.getLoanProductRelatedDetail().getRepayEvery());
+        final PeriodFrequencyType repaymentFrequency = lastActiveReAgeTransaction.map(t -> t.getLoanReAgeParameter().getFrequencyType())
+                .orElse(loan.getLoanProductRelatedDetail().getRepaymentPeriodFrequencyType());
+        final MonthEndDueDateStrategy monthEndDueDateStrategy = LoanConfigurationDetailsMapper.monthEndDueDateStrategy(loan,
+                loanMeetingCalendarService);
+        final BiFunction<LocalDate, Long, LocalDate> shiftByPeriods = resolvePeriodShifter(repaymentFrequency,
+                loan.getLoanProductRelatedDetail().getFirstRepaymentDayOfMonth(),
+                loan.getLoanProductRelatedDetail().getSecondRepaymentDayOfMonth(), monthEndDueDateStrategy);
+
+        final MonetaryCurrency currency = loan.getCurrency();
+        final List<LoanRepaymentScheduleInstallment> existingTargetInstallments = installments.stream().filter(
+                i -> !i.isDownPayment() && !i.isAdditional() && isNotObligationsMet(i) && !rescheduleFromDate.isAfter(i.getDueDate()))
+                .sorted(Comparator.comparing(LoanRepaymentScheduleInstallment::getDueDate)).toList();
+
+        Money remainingPrincipal = Money.zero(currency);
+        for (final LoanRepaymentScheduleInstallment installment : existingTargetInstallments) {
+            remainingPrincipal = remainingPrincipal.plus(installment.getPrincipalOutstanding(currency));
+        }
+
+        final LocalDate lastDueDate = lastRegularInstallmentOpt.get().getDueDate();
+        int nextInstallmentNumber = installments.stream().mapToInt(LoanRepaymentScheduleInstallment::getInstallmentNumber).max().orElse(0)
+                + 1;
+        final List<LoanRepaymentScheduleInstallment> newInstallments = new ArrayList<>(repaymentPeriodsToAdd);
+        LocalDate fromDate = lastDueDate;
+        for (int i = 1; i <= repaymentPeriodsToAdd; i++) {
+            final LocalDate dueDate = shiftByPeriods.apply(lastDueDate, (long) i * repayEvery);
+            final LoanRepaymentScheduleInstallment newInstallment = new LoanRepaymentScheduleInstallment(loan, nextInstallmentNumber++,
+                    fromDate, dueDate, ZERO, ZERO, ZERO, ZERO, false, null, ZERO);
+            installments.add(newInstallment);
+            newInstallments.add(newInstallment);
+            fromDate = dueDate;
+        }
+
+        final List<LoanRepaymentScheduleInstallment> allTargetInstallments = new ArrayList<>(
+                existingTargetInstallments.size() + newInstallments.size());
+        allTargetInstallments.addAll(existingTargetInstallments);
+        allTargetInstallments.addAll(newInstallments);
+
+        if (!allTargetInstallments.isEmpty() && remainingPrincipal.isGreaterThanZero()) {
+            final EqualAmortizationValues principalShares = emiCalculator.calculateEqualAmortizationValues(remainingPrincipal,
+                    allTargetInstallments.size(), loan.getLoanProductRelatedDetail().getInstallmentAmountInMultiplesOf(), currency);
+            for (int i = 0; i < allTargetInstallments.size(); i++) {
+                final LoanRepaymentScheduleInstallment installment = allTargetInstallments.get(i);
+                final Money share = principalShares.calculateValue(i);
+                final BigDecimal newPrincipal = installment.getPrincipalCompleted(currency).plus(share).getAmount();
+                installment.updatePrincipal(newPrincipal);
+                installment.updateObligationsMet(currency, rescheduleFromDate);
+            }
+        }
+
         reprocessInstallments(installments);
     }
 

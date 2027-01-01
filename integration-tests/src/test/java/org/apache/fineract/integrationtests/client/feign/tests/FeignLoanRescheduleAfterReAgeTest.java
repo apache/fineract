@@ -23,12 +23,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.apache.fineract.client.models.GetLoansLoanIdRepaymentPeriod;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdStatus;
 import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.Test;
@@ -139,6 +143,87 @@ public class FeignLoanRescheduleAfterReAgeTest extends FeignLoanTestBase {
                             && p.getDueDate().getYear() == 2026);
             assertFalse(hasJulyFourthInstallment, "Jul 4 installment should have been shifted");
         });
+    }
+
+    @Test
+    void testExtraTermsAfterRealisticReAgeKeepsASingleCoherentSchedule() {
+        runAt("2026-04-01", () -> {
+            Long clientId = createClient("01 April 2026");
+            Long productId = createLoanProduct(createProgressiveNoInterestMonthly(3));
+            // 900 over 3 monthly installments of 300: due 01 May, 01 Jun, 01 Jul 2026
+            Long loanId = createApproveAndDisburseProgressiveLoan(clientId, productId, "01 April 2026", 900.0, 3);
+
+            updateBusinessDate("2026-05-02");
+            makeLoanRepayment(loanId, "repayment", "01 May 2026", 300.0);
+
+            // 600 left, re-aged into 3 monthly installments due 01 Jul, 01 Aug, 01 Sep 2026
+            reAge(loanId, reAge("01 Jul 2026", LoanTestData.RepaymentFrequencyType.MONTHS_STRING, 1, 3));
+
+            GetLoansLoanIdResponse before = getLoanDetails(loanId);
+            final String beforeDump = describeSchedule(before);
+            assertEquals(600.0, Utils.getDoubleValue(before.getSummary().getTotalOutstanding()),
+                    "PRECONDITION NOT MET: outstanding after re-age\n" + beforeDump);
+
+            extendByTwoTerms(loanId, "02 May 2026", "01 Aug 2026");
+
+            GetLoansLoanIdResponse after = getLoanDetails(loanId);
+            final String afterDump = describeSchedule(after);
+
+            assertEquals(600.0, Utils.getDoubleValue(after.getSummary().getTotalOutstanding()),
+                    "Total outstanding must stay 600\n" + afterDump);
+
+            final double totalPrincipalDue = after.getRepaymentSchedule().getPeriods().stream()//
+                    .filter(p -> p.getPeriod() != null)//
+                    .mapToDouble(p -> Utils.getDoubleValue(p.getPrincipalDue()))//
+                    .sum();
+            assertEquals(900.0, totalPrincipalDue, "Total principal due must equal loan amount 900\n" + afterDump);
+
+            final List<LocalDate> dueDates = allDueDates(after);
+            assertEquals(dueDates.size(), new HashSet<>(dueDates).size(), "Duplicate due dates in schedule\n" + afterDump);
+            assertFalse(dueDates.contains(LocalDate.of(2026, 6, 1)), "Original 01 Jun 2026 installment must not reappear\n" + afterDump);
+            assertTrue(dueDates.contains(LocalDate.of(2026, 10, 1)), "First extra installment due 01 Oct 2026 missing\n" + afterDump);
+            assertTrue(dueDates.contains(LocalDate.of(2026, 11, 1)), "Second extra installment due 01 Nov 2026 missing\n" + afterDump);
+
+            final GetLoansLoanIdRepaymentPeriod octPeriod = after.getRepaymentSchedule().getPeriods().stream()//
+                    .filter(p -> p.getPeriod() != null && LocalDate.of(2026, 10, 1).equals(p.getDueDate()))//
+                    .findFirst().orElseThrow();
+            final GetLoansLoanIdRepaymentPeriod novPeriod = after.getRepaymentSchedule().getPeriods().stream()//
+                    .filter(p -> p.getPeriod() != null && LocalDate.of(2026, 11, 1).equals(p.getDueDate()))//
+                    .findFirst().orElseThrow();
+            assertTrue(Utils.getDoubleValue(octPeriod.getPrincipalDue()) > 0,
+                    "01 Oct 2026 extra installment must carry principal > 0\n" + afterDump);
+            assertTrue(Utils.getDoubleValue(novPeriod.getPrincipalDue()) > 0,
+                    "01 Nov 2026 extra installment must carry principal > 0\n" + afterDump);
+        });
+    }
+
+    private PostLoanProductsRequest createProgressiveNoInterestMonthly(final int numberOfRepayments) {
+        return customizeProduct(fourInstallmentsProgressiveWithAdvancedAllocation(), p -> p//
+                .numberOfRepayments(numberOfRepayments)//
+                .interestRatePerPeriod(0.0)//
+                .repaymentEvery(1)//
+                .repaymentFrequencyType(LoanTestData.RepaymentFrequencyType.MONTHS_L)//
+                .enableDownPayment(false)//
+                .currencyCode("GBP"));
+    }
+
+    private List<LocalDate> allDueDates(final GetLoansLoanIdResponse loan) {
+        return loan.getRepaymentSchedule().getPeriods().stream()//
+                .filter(p -> p.getPeriod() != null)//
+                .map(GetLoansLoanIdRepaymentPeriod::getDueDate)//
+                .toList();
+    }
+
+    private void extendByTwoTerms(final Long loanId, final String submittedOn, final String rescheduleFrom) {
+        loanHelper.createAndApproveRescheduleRequest(LoanRequestBuilders.rescheduleWithExtraTerms(loanId, submittedOn, rescheduleFrom, 2),
+                LoanRequestBuilders.approveReschedule(submittedOn));
+    }
+
+    private String describeSchedule(final GetLoansLoanIdResponse loan) {
+        return loan.getRepaymentSchedule().getPeriods().stream()//
+                .map(p -> String.format("period=%s from=%s due=%s principalDue=%s totalOutstanding=%s", p.getPeriod(), p.getFromDate(),
+                        p.getDueDate(), p.getPrincipalDue(), p.getTotalOutstandingForPeriod()))//
+                .collect(Collectors.joining("\n"));
     }
 
     private PostLoanProductsRequest createProgressiveNoInterestWithDownpayment() {

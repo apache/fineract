@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -88,6 +89,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelation;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionToRepaymentScheduleMapping;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.domain.reaging.LoanReAgeParameter;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.MoneyHolder;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.TransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleProcessingType;
@@ -2315,5 +2317,73 @@ class AdvancedPaymentScheduleTransactionProcessorTest {
             assertEquals(0, new BigDecimal("0.5").compareTo(charge.getAmountOutstanding()));
             assertTrue(installment.getInstallmentCharges().contains(charge));
         });
+    }
+
+    @Test
+    void extraRepaymentPeriodAfterCommonStrategyReAgeAppendsInstallmentsWithoutStaleModelPeriods() {
+        final Loan loan = mock(Loan.class);
+        final LoanProductRelatedDetail productRelatedDetail = mock(LoanProductRelatedDetail.class);
+        when(loan.getCurrency()).thenReturn(MONETARY_CURRENCY);
+        when(loan.isInterestBearingAndInterestRecalculationEnabled()).thenReturn(false);
+        when(loan.getLoanProductRelatedDetail()).thenReturn(productRelatedDetail);
+        when(productRelatedDetail.getInstallmentAmountInMultiplesOf()).thenReturn(null);
+        when(emiCalculator.calculateEqualAmortizationValues(any(Money.class), anyInt(), nullable(Integer.class),
+                any(MonetaryCurrency.class)))
+                .thenAnswer(invocation -> new ProgressiveEMICalculator(mock(ScheduledDateGenerator.class)).calculateEqualAmortizationValues(
+                        invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), MONETARY_CURRENCY));
+
+        final LoanRepaymentScheduleInstallment paidInstallment = new LoanRepaymentScheduleInstallment(loan, 1, LocalDate.of(2026, 4, 1),
+                LocalDate.of(2026, 5, 1), BigDecimal.valueOf(300), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false, null,
+                BigDecimal.ZERO);
+        paidInstallment.payPrincipalComponent(LocalDate.of(2026, 5, 1), Money.of(MONETARY_CURRENCY, BigDecimal.valueOf(300)));
+        paidInstallment.updateObligationsMet(MONETARY_CURRENCY, LocalDate.of(2026, 5, 1));
+
+        final LoanRepaymentScheduleInstallment earlyRepaidInstallment = LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 2,
+                LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 2), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+        earlyRepaidInstallment.updateObligationsMet(MONETARY_CURRENCY, LocalDate.of(2026, 5, 2));
+
+        final LoanRepaymentScheduleInstallment reAged1 = LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 3,
+                LocalDate.of(2026, 5, 2), LocalDate.of(2026, 7, 1), BigDecimal.valueOf(200), BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO);
+        final LoanRepaymentScheduleInstallment reAged2 = LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 4,
+                LocalDate.of(2026, 7, 1), LocalDate.of(2026, 8, 1), BigDecimal.valueOf(200), BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO);
+        final LoanRepaymentScheduleInstallment reAged3 = LoanRepaymentScheduleInstallment.newReAgedInstallment(loan, 5,
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 1), BigDecimal.valueOf(200), BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO);
+
+        final List<LoanRepaymentScheduleInstallment> installments = new ArrayList<>(
+                List.of(paidInstallment, earlyRepaidInstallment, reAged1, reAged2, reAged3));
+
+        final LoanReAgeParameter reAgeParameter = mock(LoanReAgeParameter.class);
+        when(reAgeParameter.getFrequencyNumber()).thenReturn(1);
+        when(reAgeParameter.getFrequencyType()).thenReturn(PeriodFrequencyType.MONTHS);
+
+        final LoanTransaction reAgeTransaction = mock(LoanTransaction.class);
+        when(reAgeTransaction.isReAge()).thenReturn(true);
+        when(reAgeTransaction.isNotReversed()).thenReturn(true);
+        when(reAgeTransaction.getLoanReAgeParameter()).thenReturn(reAgeParameter);
+
+        final LoanTermVariationsData extendTermVariation = new LoanTermVariationsData(null,
+                LoanTermVariationType.EXTEND_REPAYMENT_PERIOD.getValue(), LocalDate.of(2026, 8, 1), BigDecimal.valueOf(2), null, false);
+        final ProgressiveLoanInterestScheduleModel staleModel = mock(ProgressiveLoanInterestScheduleModel.class);
+
+        ReflectionTestUtils.invokeMethod(underTest, "handleExtraRepaymentPeriod", installments, extendTermVariation, staleModel,
+                List.of(reAgeTransaction));
+
+        Mockito.verify(emiCalculator, never()).addRepaymentPeriods(any(), any(), anyInt(), anyList());
+        assertTrue(installments.stream().noneMatch(i -> LocalDate.of(2026, 6, 1).equals(i.getDueDate())),
+                "Stale pre-re-age installment due 2026-06-01 must not reappear");
+
+        final BigDecimal totalPrincipal = installments.stream().map(i -> i.getPrincipal(MONETARY_CURRENCY).getAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, BigDecimal.valueOf(900).compareTo(totalPrincipal));
+
+        final LoanRepaymentScheduleInstallment extra1 = installments.stream().filter(i -> LocalDate.of(2026, 10, 1).equals(i.getDueDate()))
+                .findFirst().orElseThrow();
+        final LoanRepaymentScheduleInstallment extra2 = installments.stream().filter(i -> LocalDate.of(2026, 11, 1).equals(i.getDueDate()))
+                .findFirst().orElseThrow();
+        assertTrue(extra1.getPrincipal(MONETARY_CURRENCY).getAmount().compareTo(BigDecimal.ZERO) > 0);
+        assertTrue(extra2.getPrincipal(MONETARY_CURRENCY).getAmount().compareTo(BigDecimal.ZERO) > 0);
     }
 }
