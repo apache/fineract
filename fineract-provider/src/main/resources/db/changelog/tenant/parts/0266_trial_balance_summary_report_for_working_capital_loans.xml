@@ -457,4 +457,20 @@ ORDER BY glacct
             <where>report_name='Trial Balance Summary Report for Working Capital Loans'</where>
         </update>
     </changeSet>
+    <!--
+        The summary reports list the originators of a loan with STRING_AGG(DISTINCT x, ', ' ORDER BY x). The DISTINCT has
+        no effect there: each of these subqueries reads the originators of one loan, a loan has an originator only once
+        (UQ_loan_originator_mapping_loan_originator, UQ_wc_loan_originator_mapping_wc_loan_originator), and the external
+        id of an originator is unique (UQ_loan_originator_external_id). CockroachDB does not accept DISTINCT together
+        with ORDER BY in an aggregate, so the four reports fail there. Without the DISTINCT they run on both databases
+        and return the same. The changeset is in this part because it is the last one that sets the SQL of one of
+        these reports.
+    -->
+    <changeSet author="fineract" id="4" context="postgresql">
+        <update tableName="stretchy_report">
+            <column name="report_sql"
+                    valueComputed="REPLACE(report_sql, 'STRING_AGG(DISTINCT mlo.external_id, '', '' ORDER BY mlo.external_id)', 'STRING_AGG(mlo.external_id, '', '' ORDER BY mlo.external_id)')"/>
+            <where>report_name IN ('Trial Balance Summary Report with Asset Owner', 'Transaction Summary Report with Asset Owner', 'Transaction Summary Report with Asset Owner for Working Capital Loans', 'Trial Balance Summary Report for Working Capital Loans')</where>
+        </update>
+    </changeSet>
 </databaseChangeLog>

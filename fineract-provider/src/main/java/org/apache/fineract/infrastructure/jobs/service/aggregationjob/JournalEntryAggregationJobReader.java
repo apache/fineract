@@ -77,9 +77,11 @@ public class JournalEntryAggregationJobReader extends JdbcCursorItemReader<Journ
     }
 
     private static String buildAggregationQuery(DatabaseTypeResolver databaseTypeResolver) {
+        // No DISTINCT in the PostgreSQL variant: a loan has an originator only once and its external id is unique.
+        // CockroachDB does not accept DISTINCT together with ORDER BY in an aggregate.
         String aggregateFunction = databaseTypeResolver.isMySQL()
                 ? "GROUP_CONCAT(DISTINCT mlo.external_id ORDER BY mlo.external_id SEPARATOR ', ')"
-                : "STRING_AGG(DISTINCT mlo.external_id, ', ' ORDER BY mlo.external_id)";
+                : "STRING_AGG(mlo.external_id, ', ' ORDER BY mlo.external_id)";
         return """
                 SELECT
                     je.productId,
