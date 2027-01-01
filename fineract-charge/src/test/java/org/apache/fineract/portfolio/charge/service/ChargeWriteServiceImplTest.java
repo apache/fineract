@@ -457,6 +457,41 @@ class ChargeWriteServiceImplTest {
         verify(loanProductChargeUsageChecker, never()).isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(any());
     }
 
+    @Test
+    void clearingFeeFrequencyAndFeeIntervalWithExplicitNullRemovesRecurrence() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final Map<String, Object> changes = update(updateRequest(r -> {
+            r.setFeeFrequency(null);
+            r.setFeeInterval(null);
+        }));
+
+        assertNull(charge.getFeeFrequency());
+        assertNull(charge.getFeeInterval());
+        assertTrue(changes.containsKey("feeFrequency"));
+        assertNull(changes.get("feeFrequency"));
+        assertTrue(changes.containsKey("feeInterval"));
+        assertNull(changes.get("feeInterval"));
+    }
+
+    @Test
+    void omittingFeeFrequencyAndFeeIntervalRetainsExistingRecurrence() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final Map<String, Object> changes = update(updateRequest(r -> r.setName("updated-name")));
+
+        assertEquals(1, charge.getFeeFrequency());
+        assertEquals(2, charge.getFeeInterval());
+        assertFalse(changes.containsKey("feeFrequency"));
+        assertFalse(changes.containsKey("feeInterval"));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private Charge create(final ChargeCreateRequest request) {
