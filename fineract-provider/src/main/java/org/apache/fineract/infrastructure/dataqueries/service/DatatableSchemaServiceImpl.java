@@ -60,6 +60,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
+import liquibase.change.AddColumnConfig;
+import liquibase.database.Database;
+import liquibase.database.ObjectQuotingStrategy;
+import liquibase.database.core.MySQLDatabase;
+import liquibase.database.core.PostgresDatabase;
+import liquibase.sql.Sql;
+import liquibase.sqlgenerator.SqlGeneratorFactory;
+import liquibase.statement.core.CreateIndexStatement;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -1020,11 +1028,29 @@ public class DatatableSchemaServiceImpl implements DatatableSchemaService {
     }
 
     private void createIndex(String indexName, String tableName, String columnName) {
-        String safeIndexName = sqlGenerator.escape(indexName);
-        String safeTableName = sqlGenerator.escape(tableName);
-        String safeColumnName = sqlGenerator.escape(columnName);
-        String sqlIndexUpdateBuilder = "CREATE INDEX %s ON %s (%s);".formatted(safeIndexName, safeTableName, safeColumnName);
-        jdbcTemplate.execute(sqlIndexUpdateBuilder);
+        for (Sql sql : createIndexSql(databaseTypeResolver.databaseType(), indexName, tableName, columnName)) {
+            jdbcTemplate.execute(sql.toSql());
+        }
+    }
+
+    static Sql[] createIndexSql(DatabaseType dialect, String indexName, String tableName, String columnName) {
+        Database database = switch (dialect) {
+            case POSTGRESQL -> new PostgresDatabase();
+            case MYSQL -> new MySQLDatabase() {
+
+                // Liquibase 4.33 defaults to two double quotes even for MySQL backticks.
+                @Override
+                protected String getQuotingEndReplacement() {
+                    return "``";
+                }
+            };
+        };
+        database.setObjectQuotingStrategy(ObjectQuotingStrategy.QUOTE_ALL_OBJECTS);
+        AddColumnConfig column = new AddColumnConfig();
+        column.setName(columnName);
+        column.setComputed(false);
+        CreateIndexStatement statement = new CreateIndexStatement(indexName, null, null, tableName, false, null, column);
+        return SqlGeneratorFactory.getInstance().generateSql(statement, database);
     }
 
     private void dropIndex(String datatableName, String uniqueIndexName) {
