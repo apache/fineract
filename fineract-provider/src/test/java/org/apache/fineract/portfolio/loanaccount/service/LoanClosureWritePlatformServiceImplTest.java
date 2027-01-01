@@ -19,8 +19,11 @@
 package org.apache.fineract.portfolio.loanaccount.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +44,7 @@ import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
@@ -61,6 +66,8 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanSummary;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
+import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRelatedDetail;
@@ -131,6 +138,12 @@ public class LoanClosureWritePlatformServiceImplTest {
 
     @Mock
     private LoanDownPaymentFeeEventNotifier loanDownPaymentFeeEventNotifier;
+
+    @Mock
+    private LoanDownPaymentTransactionValidator loanDownPaymentTransactionValidator;
+
+    @Mock
+    private LoanChargeValidator loanChargeValidator;
 
     @InjectMocks
     private LoanClosureWritePlatformServiceImpl loanClosureWritePlatformService;
@@ -291,5 +304,65 @@ public class LoanClosureWritePlatformServiceImplTest {
         CommandProcessingResult result = loanClosureWritePlatformService.chargeOff(command);
 
         assertEquals(1L, result.getClientId());
+    }
+
+    @Test
+    public void undoWriteOff_withActiveRecoveryRepayment_isRefused() {
+        setupMoneyHelper();
+        LoanTransaction writeOff = setupWrittenOffLoan(recoveryRepayment());
+
+        PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> loanClosureWritePlatformService.undoWriteOff(LOAN_ID));
+
+        assertEquals(1, exception.getErrors().size());
+        assertEquals("validation.msg.loan.loanStatus.cannot.undo.write.off.with.recovery.payments",
+                exception.getErrors().get(0).getUserMessageGlobalisationCode());
+        assertFalse(writeOff.isReversed());
+        verify(businessEventNotifierService, never()).notifyPreBusinessEvent(any());
+        verify(businessEventNotifierService, never()).notifyPostBusinessEvent(any());
+        verify(journalEntryPoster, never()).postJournalEntriesForLoanTransaction(any(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    public void undoWriteOff_withReversedRecoveryRepayment_succeeds() {
+        setupMoneyHelper();
+        LoanTransaction recovery = recoveryRepayment();
+        recovery.reverse();
+        LoanTransaction writeOff = setupWrittenOffLoan(recovery);
+
+        CommandProcessingResult result = loanClosureWritePlatformService.undoWriteOff(LOAN_ID);
+
+        assertEquals(LOAN_ID, result.getLoanId());
+        assertTrue(writeOff.isReversed());
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(writeOff, false, false);
+    }
+
+    @Test
+    public void undoWriteOff_withoutRecoveryRepayment_succeeds() {
+        setupMoneyHelper();
+        LoanTransaction writeOff = setupWrittenOffLoan();
+
+        CommandProcessingResult result = loanClosureWritePlatformService.undoWriteOff(LOAN_ID);
+
+        assertEquals(LOAN_ID, result.getLoanId());
+        assertTrue(writeOff.isReversed());
+        verify(journalEntryPoster).postJournalEntriesForLoanTransaction(writeOff, false, false);
+    }
+
+    private LoanTransaction recoveryRepayment() {
+        return LoanTransaction.recoveryRepayment(null, Money.of(CurrencyData.blank(), BigDecimal.TEN), null,
+                DateUtils.parseLocalDate("2025-05-16"), ExternalId.empty());
+    }
+
+    private LoanTransaction setupWrittenOffLoan(LoanTransaction... laterTransactions) {
+        loan = mock(Loan.class);
+        LoanTransaction writeOff = LoanTransaction.writeoff(loan, null, DateUtils.parseLocalDate("2025-05-15"), ExternalId.empty());
+        List<LoanTransaction> transactions = new ArrayList<>(List.of(writeOff));
+        transactions.addAll(List.of(laterTransactions));
+        lenient().when(loan.isClosedWrittenOff()).thenReturn(true);
+        lenient().when(loan.findWriteOffTransaction()).thenReturn(writeOff);
+        lenient().when(loan.getLoanTransactions()).thenReturn(transactions);
+        when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
+        return writeOff;
     }
 }
