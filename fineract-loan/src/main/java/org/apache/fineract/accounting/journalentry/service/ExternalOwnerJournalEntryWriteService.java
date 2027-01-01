@@ -18,12 +18,19 @@
  */
 package org.apache.fineract.accounting.journalentry.service;
 
-import org.apache.fineract.investor.domain.ExternalAssetOwner;
-import org.apache.fineract.investor.domain.ExternalAssetOwnerTransfer;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 
 public interface ExternalOwnerJournalEntryWriteService {
 
-    void createJournalEntriesForExternalOwnerTransfer(Loan loan, ExternalAssetOwnerTransfer externalAssetOwnerTransfer,
-            ExternalAssetOwner previousOwner);
+    /**
+     * Create journal entries for an external owner transfer
+     *
+     * @param loan
+     *            the loan being transferred
+     * @param externalAssetOwnerTransfer
+     *            the {@code ExternalAssetOwnerTransfer}
+     * @param previousOwner
+     *            the previous {@code ExternalAssetOwner} (can be null for initial transfers)
+     */
+    void createJournalEntriesForExternalOwnerTransfer(Loan loan, Object externalAssetOwnerTransfer, Object previousOwner);
 }

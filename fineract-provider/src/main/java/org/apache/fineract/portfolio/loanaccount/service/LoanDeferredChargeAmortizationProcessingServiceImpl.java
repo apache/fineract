@@ -53,6 +53,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepositor
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeWindowHistoryRepository;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeFlatRecognition.WindowState;
+import org.apache.fineract.portfolio.loanaccount.util.ChargeOffOrderUtil;
 import org.apache.fineract.portfolio.loanaccount.util.EqualAmortizationUtil.AmortizationAdjustment;
 import org.jspecify.annotations.NonNull;
 import org.springframework.transaction.annotation.Transactional;
@@ -662,7 +663,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
             return;
         }
         if (DateUtils.isAfter(lifecycleTransaction.getTransactionDate(), loan.getChargedOffOnDate())
-                || !isAdjustedBeforeChargeOff(lifecycleTransaction, chargeOffTransaction)) {
+                || !ChargeOffOrderUtil.isAdjustedBeforeChargeOff(lifecycleTransaction, chargeOffTransaction)) {
             return;
         }
         final LoanDeferredChargeBalance balance = loanDeferredChargeBalanceRepository
@@ -750,7 +751,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
      */
     private boolean isReleasedBySaleBeforeChargeOff(final Loan loan, final LoanDeferredChargeBalance balance,
             final LoanTransaction chargeOffTransaction) {
-        return originalTransaction(chargeOffTransaction).getCreatedDate()
+        return ChargeOffOrderUtil.originalTransaction(chargeOffTransaction).getCreatedDate()
                 .flatMap(chargeOffCreatedDate -> externalAssetOwnerTransferRepository.findLatestSettlementDateUntil(loan.getId(),
                         SETTLED_SALE_STATUSES, chargeOffTransaction.getTransactionDate(), chargeOffCreatedDate))
                 .filter(settlementDate -> isIncludedInSale(balance, settlementDate)).isPresent();
@@ -950,40 +951,7 @@ public class LoanDeferredChargeAmortizationProcessingServiceImpl implements Loan
      * charge adjustment reduces the release only when it was made before the charge-off.
      */
     private static boolean reducesChargeOffRelease(final LoanTransaction adjustment, final LoanTransaction chargeOffTransaction) {
-        return adjustment.isChargesWaiver() || isAdjustedBeforeChargeOff(adjustment, chargeOffTransaction);
-    }
-
-    /**
-     * True when the waive or charge adjustment debits deferred income, because the charge-off does not include its
-     * amount. A waive dated on the charge-off date always does. A charge adjustment dated on that date does only when
-     * it was made before the charge-off.
-     */
-    static boolean isAdjustedBeforeChargeOff(final LoanTransaction adjustment, final LoanTransaction chargeOffTransaction) {
-        if (!DateUtils.isEqual(adjustment.getTransactionDate(), chargeOffTransaction.getTransactionDate())) {
-            return DateUtils.isBefore(adjustment.getTransactionDate(), chargeOffTransaction.getTransactionDate());
-        }
-        if (!adjustment.isChargeAdjustment()) {
-            return true;
-        }
-        final Long adjustmentId = originalTransaction(adjustment).getId();
-        final Long chargeOffId = originalTransaction(chargeOffTransaction).getId();
-        return adjustmentId != null && chargeOffId != null && adjustmentId < chargeOffId;
-    }
-
-    /**
-     * A reverse-replay gives the transaction a new id. The id and the creation time of the first transaction of the
-     * REPLAYED chain keep the order in which the transactions were made.
-     */
-    private static LoanTransaction originalTransaction(final LoanTransaction transaction) {
-        LoanTransaction cursor = transaction;
-        LoanTransaction replayedFrom = transaction;
-        while (replayedFrom != null) {
-            cursor = replayedFrom;
-            replayedFrom = cursor.getLoanTransactionRelations().stream()
-                    .filter(rel -> LoanTransactionRelationTypeEnum.REPLAYED.equals(rel.getRelationType()))
-                    .map(LoanTransactionRelation::getToTransaction).findFirst().orElse(null);
-        }
-        return cursor;
+        return adjustment.isChargesWaiver() || ChargeOffOrderUtil.isAdjustedBeforeChargeOff(adjustment, chargeOffTransaction);
     }
 
     /**
