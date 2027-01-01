@@ -51,3 +51,16 @@ Feature: ShareMarketPrice
     And Share account linked to the "first" EUR savings account has the following share transactions:
       | Date            | Type      | Shares | Price |
       | 31 January 2025 | purchased | 100    | 2.0   |
+
+  Scenario: Closing a share account redeems its shares at the latest price that started by the closing date
+    When Admin submits a share account application with 100 shares linked to the "first" EUR savings account on "01 January 2025" date
+    And Admin approves the share account linked to the "first" EUR savings account on "01 January 2025" date
+    And Admin activates the share account linked to the "first" EUR savings account on "01 January 2025" date
+    And Admin sets the business date to "15 June 2025"
+    And Admin closes the share account linked to the "first" EUR savings account on "30 April 2025" date
+    Then Share account linked to the "first" EUR savings account has status "Closed"
+    And Share account linked to the "first" EUR savings account shows a market price of 7
+    And Share account linked to the "first" EUR savings account has the following share transactions:
+      | Date            | Type      | Shares | Price |
+      | 01 January 2025 | purchased | 100    | 2.0   |
+      | 30 April 2025   | redeemed  | 100    | 5.0   |

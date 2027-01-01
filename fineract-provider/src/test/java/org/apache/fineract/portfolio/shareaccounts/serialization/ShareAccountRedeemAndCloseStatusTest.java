@@ -39,12 +39,14 @@ import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccount;
 import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountStatusType;
+import org.apache.fineract.portfolio.shareaccounts.domain.ShareAccountTransaction;
 import org.apache.fineract.portfolio.shareproducts.domain.ShareProduct;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 
 /** Shares can be redeemed, and a share account closed, only while the account is ACTIVE. */
 class ShareAccountRedeemAndCloseStatusTest {
@@ -101,6 +103,21 @@ class ShareAccountRedeemAndCloseStatusTest {
         serializer.validateAndClose(closeCommand(), account);
 
         verify(account).close(any(), any());
+    }
+
+    @Test
+    void closeRedeemsAtThePriceOfTheClosingDate() {
+        LocalDate today = DATE.plusDays(14);
+        ThreadLocalContextUtil.setBusinessDates(new HashMap<>(Map.of(BusinessDateType.BUSINESS_DATE, today)));
+        ShareAccount account = accountIn(ShareAccountStatusType.ACTIVE);
+        when(account.getShareProduct().deriveMarketPrice(today)).thenReturn(BigDecimal.valueOf(50));
+
+        serializer.validateAndClose(closeCommand(), account);
+
+        ArgumentCaptor<ShareAccountTransaction> redemption = ArgumentCaptor.forClass(ShareAccountTransaction.class);
+        verify(account).addAdditionalPurchasedShares(redemption.capture());
+        assertEquals(DATE, redemption.getValue().getPurchasedDate());
+        assertEquals(BigDecimal.TEN, redemption.getValue().getPurchasePrice());
     }
 
     private static ShareAccount accountIn(ShareAccountStatusType status) {

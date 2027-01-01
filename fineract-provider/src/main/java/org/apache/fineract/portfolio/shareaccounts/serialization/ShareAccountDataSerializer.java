@@ -1139,7 +1139,7 @@ public class ShareAccountDataSerializer {
         }
 
         AppUser approvedUser = this.platformSecurityContext.authenticatedUser();
-        final BigDecimal unitPrice = account.getShareProduct().deriveMarketPrice(DateUtils.getBusinessLocalDate());
+        final BigDecimal unitPrice = account.getShareProduct().deriveMarketPrice(closedDate);
         ShareAccountTransaction transaction = ShareAccountTransaction.createRedeemTransaction(closedDate, account.getTotalApprovedShares(),
                 unitPrice);
         account.addAdditionalPurchasedShares(transaction);

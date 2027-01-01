@@ -78,6 +78,25 @@ public class ShareAccountMarketPriceTest extends FeignSavingsTestBase {
         });
     }
 
+    @Test
+    public void closingRedeemsAtTheMarketPriceOfTheClosingDate() {
+        Long shareProductId = shareAccountHelper.createShareProduct(FeignShareAccountHelper.defaultShareProduct().unitPrice(10)
+                .marketPricePeriods(Set.of(marketPrice("02 January 2026", 20), marketPrice(LATER_DATE, 30))));
+        runAt(LATER_DATE, () -> {
+            Long savingsAccountId = createApproveActivateSavings(clientId, savingsProductId, DATE);
+            Long shareAccountId = shareAccountHelper.applyShareAccount(shareApplication(shareProductId, savingsAccountId));
+            shareAccountHelper.approve(shareAccountId, DATE, "approved", SavingsTestData.DATETIME_PATTERN, "en");
+            shareAccountHelper.activate(shareAccountId, DATE, SavingsTestData.DATETIME_PATTERN, "en");
+
+            shareAccountHelper.close(shareAccountId, "09 January 2026", "closed", SavingsTestData.DATETIME_PATTERN, "en");
+
+            GetAccountsPurchasedShares redemption = latestPurchase(shareAccountId);
+            assertEquals("purchasedSharesType.redeemed", redemption.getType().getCode());
+            assertEquals(0, redemption.getPurchasedPrice().compareTo(20.0));
+            assertEquals(0, redemption.getAmount().compareTo(400.0));
+        });
+    }
+
     private GetAccountsPurchasedShares latestPurchase(Long shareAccountId) {
         return shareAccountHelper.getShareAccount(shareAccountId).getPurchasedShares().stream()
                 .max((a, b) -> Long.compare(a.getId(), b.getId())).orElseThrow();
