@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +77,8 @@ import org.springframework.util.ObjectUtils;
 @RequiredArgsConstructor
 public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWritePlatformService {
 
+    private static final Set<String> SIGN_IN_DETAILS = Set.of(AppUserConstants.PASSWORD, "username", "email");
+
     private final PlatformSecurityContext context;
     private final UserDomainService userDomainService;
     private final PlatformPasswordEncoder platformPasswordEncoder;
@@ -92,7 +95,7 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
     @Caching(evict = { @CacheEvict(value = "users", allEntries = true), @CacheEvict(value = "usersByUsername", allEntries = true) })
     public CommandProcessingResult createUser(final JsonCommand command) {
         try {
-            this.context.authenticatedUser();
+            final AppUser currentUser = this.context.authenticatedUser();
 
             this.fromApiJsonDeserializer.validateForCreate(command.json());
 
@@ -103,6 +106,7 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
 
             final String[] roles = command.arrayValueOfParameterNamed("roles");
             final Set<Role> allRoles = assembleSetOfRoles(roles);
+            PermissionDelegationValidator.validateMayAssignRoles(currentUser, allRoles);
 
             final String staffIdParamName = "staffId";
             final Long staffId = command.longValueOfParameterNamed(staffIdParamName);
@@ -152,10 +156,10 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
     @Caching(evict = { @CacheEvict(value = "users", allEntries = true), @CacheEvict(value = "usersByUsername", allEntries = true) })
     public CommandProcessingResult changeUserPassword(final Long userId, final JsonCommand command) {
         try {
-            this.context.authenticatedUser(new CommandWrapperBuilder().changeUserPassword(userId).build());
-            this.fromApiJsonDeserializer.validateForChangePassword(command.json(),
-                    this.context.authenticatedUser(new CommandWrapperBuilder().changeUserPassword(userId).build()));
+            final AppUser currentUser = this.context.authenticatedUser(new CommandWrapperBuilder().changeUserPassword(userId).build());
+            this.fromApiJsonDeserializer.validateForChangePassword(command.json(), currentUser);
             final AppUser userToUpdate = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+            PermissionDelegationValidator.validateMayChangeSignInDetails(currentUser, userToUpdate);
             final String encodedPassword = getEncodedPassword(userToUpdate, command);
             final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command,
                     encodedPassword);
@@ -192,15 +196,31 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
         try {
             final AppUser currentUser = this.context.authenticatedUser(new CommandWrapperBuilder().updateUser(null).build());
 
-            this.fromApiJsonDeserializer.validateForUpdate(command.json(), currentUser);
+            this.fromApiJsonDeserializer.validateForUpdate(command.json(), currentUser, userId);
 
             final AppUser userToUpdate = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+            PermissionDelegationValidator.validateMayManageUser(currentUser, userToUpdate);
+
+            // Checked before the password is compared with the current and previous ones, so that the response does not
+            // tell a caller who may not change it whether it matches
+            if (command.hasParameter(AppUserConstants.PASSWORD)) {
+                PermissionDelegationValidator.validateMayChangeSignInDetails(currentUser, userToUpdate);
+            }
 
             final String encodedPassword = getEncodedPassword(userToUpdate, command);
             final AppUserPreviousPassword currentPasswordToSaveAsPreview = getCurrentPasswordToSaveAsPreview(userToUpdate, command,
                     encodedPassword);
 
             final Map<String, Object> changes = applyChanges(userToUpdate, command, encodedPassword);
+
+            // One-time passwords are sent to the phone of the linked staff member. A null staffId is reported as a
+            // change even if the user has no staff member, so the values are compared
+            final boolean staffChanged = changes.containsKey("staffId")
+                    && !Objects.equals(changes.get("staffId"), userToUpdate.getStaffId());
+            // Checked against the roles the user holds before this update
+            if (staffChanged || changes.keySet().stream().anyMatch(SIGN_IN_DETAILS::contains)) {
+                PermissionDelegationValidator.validateMayChangeSignInDetails(currentUser, userToUpdate);
+            }
 
             // A user's own update is not subject to maker-checker, so it must not widen the user's own access
             if (userId.equals(currentUser.getId()) && (changes.containsKey("roles") || changes.containsKey("officeId"))
@@ -232,6 +252,9 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
             if (changes.containsKey("roles")) {
                 final String[] roleIds = (String[]) changes.get("roles");
                 final Set<Role> allRoles = assembleSetOfRoles(roleIds);
+                // Roles the user already holds can be kept, whoever assigned them
+                PermissionDelegationValidator.validateMayAssignRoles(currentUser,
+                        allRoles.stream().filter(role -> !userToUpdate.getRoles().contains(role)).toList());
 
                 userToUpdate.updateRoles(allRoles);
             }
@@ -499,10 +522,12 @@ public class AppUserWritePlatformServiceJpaRepositoryImpl implements AppUserWrit
     @Transactional
     @Caching(evict = { @CacheEvict(value = "users", allEntries = true), @CacheEvict(value = "usersByUsername", allEntries = true) })
     public CommandProcessingResult deleteUser(final Long userId) {
+        final AppUser currentUser = this.context.authenticatedUser();
         final AppUser user = this.appUserRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
         if (user.isDeleted()) {
             throw new UserNotFoundException(userId);
         }
+        PermissionDelegationValidator.validateMayManageUser(currentUser, user);
 
         user.delete();
         this.appUserRepository.save(user);

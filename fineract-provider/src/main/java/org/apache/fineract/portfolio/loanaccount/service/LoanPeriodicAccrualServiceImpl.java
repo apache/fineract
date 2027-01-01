@@ -280,17 +280,24 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 ? (progressiveAccrual ? (DateUtils.isBefore(lastDueDate, businessDate) ? lastDueDate : businessDate)
                         : getFinalAccrualTransactionDate(loan))
                 : tillDate;
+        boolean alreadyAccrued = false;
         if (progressiveAccrual && accruedTill != null && !DateUtils.isAfter(tillDate, accruedTill)) {
             if (isFinal) {
                 loanAccrualTransactionService.adjustAccrualsAfter(loan, accrualDate, addJournal);
-            } else if (loanTransactionRepository.existsNonReversedByLoanAndTypesAndOnOrAfterDate(loan, ACCRUAL_TYPES, accrualDate)
-                    && hasNoActiveChargeOnDate(loan, accrualDate)) {
-                return;
+            } else if (loanTransactionRepository.existsNonReversedByLoanAndTypesAndOnOrAfterDate(loan, ACCRUAL_TYPES, accrualDate)) {
+                alreadyAccrued = !DateUtils.isBefore(tillDate, lastDueDate);
+                if (!alreadyAccrued && hasNoActiveChargeOnDate(loan, accrualDate)) {
+                    // The run for the next date also accrues the changes of the earlier dates
+                    return;
+                }
             }
         }
 
         final AccrualPeriodsData accrualPeriods = calculateAccrualAmounts(loan, tillDate, periodic, isFinal, chargeOnDueDate,
                 realTimeChargeAccrual);
+        if (alreadyAccrued && !isAccrualCorrectionNeeded(loan, accrualPeriods, accrualDate)) {
+            return;
+        }
         final boolean mergeTransactions = isFinal || progressiveAccrual;
         final MonetaryCurrency currency = loan.getLoanProductRelatedDetail().getCurrency();
         List<LoanTransaction> accrualTransactions = new ArrayList<>();
@@ -361,6 +368,34 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                 journalEntryPoster.postJournalEntriesForLoanTransaction(accrualTransaction, false, false);
             }
         }
+    }
+
+    /**
+     * The loan is already accrued up to its last due date, so no later run accrues a difference. A correction is
+     * necessary only if the amounts changed after that accrual, for example because a repayment is reversed or
+     * backdated.
+     */
+    private boolean isAccrualCorrectionNeeded(final Loan loan, final AccrualPeriodsData accrualPeriods, final LocalDate accrualDate) {
+        final MonetaryCurrency currency = accrualPeriods.getCurrency();
+        Money interestDifference = Money.zero(currency);
+        boolean chargesChanged = false;
+        for (AccrualPeriodData period : accrualPeriods.getPeriods()) {
+            interestDifference = MathUtil.plus(interestDifference,
+                    MathUtil.minus(MathUtil.nullToZero(period.getInterestAccruable(), currency), period.getInterestAccrued()));
+            chargesChanged = chargesChanged
+                    || !MathUtil.isEmpty(MathUtil.minus(MathUtil.nullToZero(period.getFeeAccruable(), currency), period.getFeeAccrued()))
+                    || !MathUtil.isEmpty(
+                            MathUtil.minus(MathUtil.nullToZero(period.getPenaltyAccruable(), currency), period.getPenaltyAccrued()));
+        }
+        if (MathUtil.isEmpty(interestDifference) && !chargesChanged) {
+            return false;
+        }
+        if (journalEntryPoster.isAccountingClosedFor(loan, accrualDate)) {
+            log.warn("The accrual of loan {} on {} does not match its schedule, but the accounting is closed for this date. "
+                    + "The accrual is not corrected.", loan.getId(), accrualDate);
+            return false;
+        }
+        return true;
     }
 
     private boolean hasNoActiveChargeOnDate(Loan loan, LocalDate accrualDate) {
@@ -511,11 +546,21 @@ public class LoanPeriodicAccrualServiceImpl implements LoanPeriodicAccrualServic
                     .map(p -> MathUtil.toBigDecimal(p.getTransactionAccrued())).reduce(BigDecimal.ZERO, MathUtil::add);
             BigDecimal accrued = MathUtil.subtractToZero(totalAccrued, prevAccrued);
             // if this is the current-last period, all the remaining accrued amount is added
-            return isInPeriod(tillDate, installment, false) ? accrued : MathUtil.min(installment.getInterestAccrued(), accrued, false);
+            return isInPeriod(tillDate, installment, false) || isAfterLastNormalPeriod(tillDate, installment) ? accrued
+                    : MathUtil.min(installment.getInterestAccrued(), accrued, false);
         } else {
             return isFullPeriod(tillDate, installment) ? installment.getInterestAccrued()
                     : loanTransactionRepository.findAccrualInterestInPeriod(loan, installment.getFromDate(), installment.getDueDate());
         }
+    }
+
+    /**
+     * The date can be after the last period with interest. A charge after maturity adds an installment without
+     * interest, and the interest recognition on the disbursement date calculates the interest for one more day.
+     */
+    private boolean isAfterLastNormalPeriod(final LocalDate tillDate, final LoanRepaymentScheduleInstallment installment) {
+        return isAfterPeriod(tillDate, installment) && installment.getLoan().getRepaymentScheduleInstallments().stream()
+                .noneMatch(i -> !i.isAdditional() && i.getInstallmentNumber() > installment.getInstallmentNumber());
     }
 
     private void addChargeAccrual(@NonNull final Loan loan, @NonNull final LocalDate tillDate, final boolean chargeOnDueDate,

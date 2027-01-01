@@ -44,6 +44,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class InteropStepDef extends AbstractStepDef {
 
     private static final String PREPARE = "PREPARE";
+    private static final String RELEASE = "RELEASE";
+    private static final String COMMIT = "CREATE";
+    private static final String PREPARED_TRANSFER = "preparedInteropTransfer";
 
     @Autowired
     private FineractFeignClient fineractClient;
@@ -66,6 +69,34 @@ public class InteropStepDef extends AbstractStepDef {
         assertThat(exception.getStatus()).isEqualTo(expectedStatus);
         ErrorResponse errorResponse = ErrorResponse.fromFeignException((FeignException) exception.getCause());
         assertThat(errorResponse.getSingleError().getUserMessageGlobalisationCode()).isEqualTo(expectedErrorCode);
+    }
+
+    @When("Admin prepares an interop transfer of {double} EUR from the savings account")
+    public void adminPreparesTransfer(double amount) {
+        InteropTransferRequestData request = payerTransferRequest(amount);
+        ok(() -> fineractClient.interOperation().performTransfer(request, PREPARE));
+        testContext().set(PREPARED_TRANSFER, request);
+    }
+
+    @When("Admin releases the prepared interop transfer")
+    public void adminReleasesTransfer() {
+        InteropTransferRequestData request = testContext().get(PREPARED_TRANSFER);
+        ok(() -> fineractClient.interOperation().performTransfer(request, RELEASE));
+    }
+
+    @When("Admin commits the prepared interop transfer")
+    public void adminCommitsTransfer() {
+        InteropTransferRequestData request = testContext().get(PREPARED_TRANSFER);
+        ok(() -> fineractClient.interOperation().performTransfer(request, COMMIT));
+    }
+
+    @Then("Admin cannot commit the prepared interop transfer and gets {int} with {string} error code")
+    public void adminCannotCommitTransfer(int expectedStatus, String expectedErrorCode) {
+        InteropTransferRequestData request = testContext().get(PREPARED_TRANSFER);
+        CallFailedRuntimeException exception = FeignCalls.fail(() -> fineractClient.interOperation().performTransfer(request, COMMIT));
+
+        assertThat(exception.getStatus()).isEqualTo(expectedStatus);
+        assertThat(exception.getMessage()).contains(expectedErrorCode);
     }
 
     private InteropTransferRequestData payerTransferRequest(double amount) {

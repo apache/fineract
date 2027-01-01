@@ -41,6 +41,13 @@ public final class HookPayloadRedactor {
 
     private static final Set<String> SENSITIVE_NAMES = Set.of("authorization", "pin", "otp", "credentials");
 
+    private static final Set<String> SENSITIVE_KEYS = Set.of("apikey", "appkey", "accesskey", "serverkey", "subscriptionkey");
+
+    /** Settings are sent as a pair: one field holds the name of the setting, the field "value" holds its value. */
+    private static final Set<String> SETTING_NAMES = Set.of("configkey", "name");
+
+    private static final String VALUE = "value";
+
     private static final String PARAMETER_NAME = "parameterName";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -65,16 +72,37 @@ public final class HookPayloadRedactor {
         }
     }
 
+    /**
+     * Returns the stored request with sensitive fields masked; a request without such fields, or one that is not JSON,
+     * is returned as it is.
+     */
+    public static String maskRequest(final String request) {
+        if (request == null || request.isBlank()) {
+            return request;
+        }
+        try {
+            final JsonNode tree = MAPPER.readTree(request);
+            final JsonNode original = tree.deepCopy();
+            mask(tree);
+            return tree.equals(original) ? request : MAPPER.writeValueAsString(tree);
+        } catch (JacksonException e) {
+            return request;
+        }
+    }
+
     static boolean isSensitive(final String fieldName) {
         final String name = fieldName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
-        return name.contains("password") || name.contains("secret") || name.endsWith("token") || name.endsWith("apikey")
-                || SENSITIVE_NAMES.contains(name);
+        return name.contains("password") || name.contains("secret") || name.endsWith("token")
+                || SENSITIVE_KEYS.stream().anyMatch(name::endsWith) || SENSITIVE_NAMES.contains(name);
     }
 
     private static void mask(final JsonNode node) {
         if (node instanceof ObjectNode object) {
             if (isErrorOfSensitiveParameter(object)) {
                 maskErrorValues(object);
+            }
+            if (isSensitiveSetting(object)) {
+                object.put(VALUE, MASK);
             }
             final List<String> names = object.properties().stream().map(Map.Entry::getKey).toList();
             for (final String name : names) {
@@ -88,6 +116,12 @@ public final class HookPayloadRedactor {
         } else if (node instanceof ArrayNode array) {
             array.forEach(HookPayloadRedactor::mask);
         }
+    }
+
+    private static boolean isSensitiveSetting(final ObjectNode object) {
+        final JsonNode value = object.get(VALUE);
+        return value != null && !value.isNull() && !value.isBoolean() && SETTING_NAMES.stream().map(object::get)
+                .anyMatch(setting -> setting != null && setting.isString() && isSensitive(setting.asString()));
     }
 
     private static boolean isErrorOfSensitiveParameter(final ObjectNode object) {

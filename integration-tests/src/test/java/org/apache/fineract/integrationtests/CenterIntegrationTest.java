@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -33,6 +34,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.apache.fineract.client.feign.FineractFeignClient;
+import org.apache.fineract.client.models.ClientData;
 import org.apache.fineract.client.models.GetCentersCenterIdResponse;
 import org.apache.fineract.client.models.GetCentersGroupMembers;
 import org.apache.fineract.client.models.GetCentersPageItems;
@@ -40,6 +42,7 @@ import org.apache.fineract.client.models.PutCentersCenterIdRequest;
 import org.apache.fineract.client.models.PutCentersChanges;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignCenterHelper;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignClientHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignGlobalConfigurationHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignGroupHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignOfficeHelper;
@@ -261,6 +264,26 @@ public class CenterIntegrationTest {
         Long staffId = staffHelper.createStaff(officeId, "01 January 2011").getResourceId();
 
         assertTrue(centerHelper.listCentersByMeetingDate(officeId, staffId, LocalDate.of(2026, 9, 22)).isEmpty());
+    }
+
+    @Test
+    public void testMeetingTemplateListsEachActiveClientOfTheCenterOnce() {
+        FineractFeignClient fineractClient = FineractFeignClientHelper.getFineractFeignClient();
+        FeignClientHelper clientHelper = new FeignClientHelper(fineractClient);
+        Long clientInBothGroups = clientHelper.createClient();
+        Long clientInOneGroup = clientHelper.createClient();
+
+        Long centerId = centerHelper.createActiveCenter().getResourceId();
+        List<Long> groupIds = generateGroupMembers(2, FeignGroupHelper.DEFAULT_OFFICE_ID);
+        groupHelper.associateClient(groupIds.get(0), clientInBothGroups);
+        groupHelper.associateClient(groupIds.get(1), clientInBothGroups);
+        groupHelper.associateClient(groupIds.get(1), clientInOneGroup);
+        centerHelper.associateGroups(centerId, groupIds);
+
+        List<Long> clientIds = ok(() -> fineractClient.meetings().retrieveTemplateMeeting("centers", centerId, (Long) null)).getClients()
+                .stream().map(ClientData::getId).sorted().toList();
+
+        assertEquals(List.of(clientInBothGroups, clientInOneGroup), clientIds);
     }
 
     private static List<GetCentersPageItems> byId(List<GetCentersPageItems> centers) {

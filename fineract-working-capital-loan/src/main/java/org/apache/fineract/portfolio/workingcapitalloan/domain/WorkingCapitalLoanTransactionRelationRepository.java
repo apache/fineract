@@ -53,6 +53,17 @@ public interface WorkingCapitalLoanTransactionRelationRepository
             """)
     List<WorkingCapitalLoanTransactionRelation> findAllFromTransactionIds(@Param("transactionIds") Collection<Long> transactionIds);
 
+    /** The relations from the non-reversed transactions of the given types to the given charges. */
+    @Query("""
+            SELECT r FROM WorkingCapitalLoanTransactionRelation r
+            JOIN FETCH r.fromTransaction t
+            WHERE r.toCharge.id IN :chargeIds
+            AND t.reversed = FALSE
+            AND t.transactionType IN :transactionTypes
+            """)
+    List<WorkingCapitalLoanTransactionRelation> findActiveLinkedToCharges(@Param("chargeIds") Collection<Long> chargeIds,
+            @Param("transactionTypes") Collection<LoanTransactionType> transactionTypes);
+
     /** The amount of the non-reversed transactions of the given type linked to {@code toTransaction}. */
     @Query("""
             SELECT COALESCE(SUM(r.fromTransaction.transactionAmount), 0)

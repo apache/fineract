@@ -34,6 +34,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.core.api.ApiFacingEnum;
 import org.apache.fineract.infrastructure.core.data.StringEnumOptionData;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
@@ -45,6 +46,7 @@ import org.apache.fineract.portfolio.delinquency.data.DelinquencyBucketData;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentPeriodAndRuleRepository;
 import org.apache.fineract.portfolio.delinquency.domain.DelinquencyMinimumPaymentType;
 import org.apache.fineract.portfolio.delinquency.mapper.DelinquencyBucketMapper;
+import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanorigination.data.LoanOriginatorData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanCollectionData;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanData;
@@ -157,16 +159,17 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
     @Override
     public Page<WorkingCapitalLoanData> retrieveAllPaged(final Pageable pageable, final Long clientId, final String externalId,
             final String status, final String accountNo) {
+        final LoanStatus loanStatus = StringUtils.isBlank(status) ? null : parseLoanStatus(status);
         final Specification<WorkingCapitalLoan> spec = (root, query, cb) -> {
             final List<Predicate> predicates = new ArrayList<>();
             if (clientId != null) {
                 predicates.add(cb.equal(root.get("client").get("id"), clientId));
             }
             if (StringUtils.isNotBlank(externalId)) {
-                predicates.add(cb.equal(root.get("externalId").get("value"), externalId));
+                predicates.add(cb.equal(root.get("externalId"), new ExternalId(externalId)));
             }
-            if (StringUtils.isNotBlank(status)) {
-                predicates.add(cb.equal(root.get("loanStatus").as(String.class), status.toUpperCase(Locale.ROOT)));
+            if (loanStatus != null) {
+                predicates.add(cb.equal(root.get("loanStatus"), loanStatus));
             }
             if (StringUtils.isNotBlank(accountNo)) {
                 predicates.add(cb.equal(root.get("accountNumber"), accountNo));
@@ -184,6 +187,15 @@ public class WorkingCapitalLoanApplicationReadPlatformServiceImpl implements Wor
         final List<WorkingCapitalLoan> loansInPageOrder = loanIds.stream().map(loansById::get).filter(Objects::nonNull).toList();
         final List<WorkingCapitalLoanData> content = this.mapper.toDataList(loansInPageOrder);
         return new PageImpl<>(content, pageable, loanPage.getTotalElements());
+    }
+
+    private static LoanStatus parseLoanStatus(final String status) {
+        try {
+            return LoanStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException e) {
+            throw new PlatformApiDataValidationException("validation.msg.wc.loan.status.invalid",
+                    "Unknown working capital loan status: " + status, "status", e, status);
+        }
     }
 
     @Override

@@ -19,6 +19,7 @@
 package org.apache.fineract.infrastructure.security.domain;
 
 import java.util.concurrent.ConcurrentHashMap;
+import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.data.OTPRequest;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,21 +31,31 @@ import org.springframework.util.Assert;
 @SuppressWarnings({ "MemberName" })
 public class OTPRequestRepository {
 
-    private static final ConcurrentHashMap<Long, OTPRequest> OTT_REQUESTS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<UserKey, OTPRequest> OTT_REQUESTS = new ConcurrentHashMap<>();
 
     public OTPRequest getOTPRequestForUser(AppUser user) {
         Assert.notNull(user, "User must not be null");
 
-        return OTT_REQUESTS.get(user.getId());
+        return OTT_REQUESTS.get(UserKey.of(user));
     }
 
     public void addOTPRequest(AppUser user, OTPRequest request) {
         Assert.notNull(user, "User must not be null");
         Assert.notNull(request, "Request must not be null");
-        OTT_REQUESTS.put(user.getId(), request);
+        OTT_REQUESTS.put(UserKey.of(user), request);
     }
 
     public void deleteOTPRequestForUser(AppUser user) {
-        OTT_REQUESTS.remove(user.getId());
+        OTT_REQUESTS.remove(UserKey.of(user));
+    }
+
+    /**
+     * User ids are only unique within a tenant.
+     */
+    private record UserKey(String tenantIdentifier, Long userId) {
+
+        static UserKey of(final AppUser user) {
+            return new UserKey(ThreadLocalContextUtil.getTenant().getTenantIdentifier(), user.getId());
+        }
     }
 }

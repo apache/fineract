@@ -13,8 +13,8 @@ OpenAPI generation, client generation and tests remain enabled.
 
 The workflow follows these steps:
 
-. **Generate baseline spec** — Checks out the base branch (e.g. `develop`) and runs `./gradlew :fineract-provider:resolve` to generate the current OpenAPI specification.
-. **Generate PR spec** — Checks out the PR branch and generates its OpenAPI specification.
+. **Get the PR spec and clients** — Downloads the workspace of the `build-core` job, which built the merge commit of the PR.
+. **Generate the baseline** — Checks out the target branch (the first parent of the merge commit) and generates its OpenAPI specification and Java clients.
 . **Sanitize specs** — Patches known issues in the generated specs (e.g. missing `schema` entries in `requestBody` content) to prevent false positives.
 . **Compare** — Runs `checkBreakingChanges` via the swagger-brake Gradle plugin to compare old vs new specs.
 . **Report** — If breaking changes are found:

@@ -35,6 +35,7 @@ import org.apache.fineract.accounting.producttoaccountmapping.data.ChargeToGLAcc
 import org.apache.fineract.accounting.producttoaccountmapping.data.PaymentTypeToGLAccountMapper;
 import org.apache.fineract.accounting.producttoaccountmapping.service.ProductToGLAccountMappingReadPlatformService;
 import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.infrastructure.core.data.OffsetValidator;
 import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.PaginationHelper;
@@ -67,6 +68,7 @@ public class ShareProductReadPlatformServiceImpl implements ShareProductReadPlat
 
     @Override
     public Page<ProductData> retrieveAllProducts(Integer offSet, Integer limit) {
+        OffsetValidator.validate(offSet);
         final Collection<ShareProductMarketPriceData> shareMarketCollection = null;
         final Collection<ChargeData> charges = null;
         ShareProductRowMapper mapper = new ShareProductRowMapper(shareMarketCollection, charges);

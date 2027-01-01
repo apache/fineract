@@ -236,7 +236,7 @@ public class GLAccountWritePlatformServiceJpaRepositoryImpl implements GLAccount
 
         LOG.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.glAccount.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource GL Account: " + realCause.getMessage());
+                "Unknown data integrity issue with resource GL Account.");
     }
 
     private CodeValue retrieveTagId(final Long tagId, final GLAccountType accountType) {

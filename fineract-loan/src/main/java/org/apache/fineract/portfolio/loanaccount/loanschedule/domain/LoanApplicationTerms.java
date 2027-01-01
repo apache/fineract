@@ -1548,7 +1548,7 @@ public final class LoanApplicationTerms {
                     break;
                 }
                 // ACTUAL days in year: 366 in a leap year. The EMI (isForPMT) stays on its nominal 365 day year.
-                if (!isForPMT && daysInYearType.isActual() && isChargedForActualDays(daysInMonthType)) {
+                if (!isForPMT && daysInYearType.isActual() && isChargedForActualDays(daysInMonthType) && !isAnnualRateFromDailyRate()) {
                     periodicInterestRate = leapYearAwareDailyInterestRate(mc, periodStartDate, periodEndDate);
                 }
             }

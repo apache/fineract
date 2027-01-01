@@ -108,7 +108,7 @@ public class CreditBureauConfigurationWritePlatformServiceImpl implements Credit
 
         } catch (final JpaSystemException | DataIntegrityViolationException dve) {
             throw ErrorHandler.getMappable(dve, "error.msg.cund.unknown.data.integrity.issue",
-                    "Unknown data integrity issue with resource: " + dve.getMostSpecificCause().getMessage());
+                    "Unknown data integrity issue with resource.");
         }
 
     }

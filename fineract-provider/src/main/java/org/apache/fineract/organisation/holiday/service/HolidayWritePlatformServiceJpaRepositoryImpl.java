@@ -196,8 +196,7 @@ public class HolidayWritePlatformServiceJpaRepositoryImpl implements HolidayWrit
         }
 
         log.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.office.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.office.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 
     private void validateInputDates(final JsonCommand command) {

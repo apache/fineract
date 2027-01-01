@@ -174,6 +174,6 @@ public class ProvisioningCriteriaWritePlatformServiceJpaRepositoryImpl implement
         }
         log.error("Error occurred.", dve);
         throw ErrorHandler.getMappable(dve, "error.msg.provisioning.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 }

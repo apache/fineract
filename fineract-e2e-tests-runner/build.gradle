@@ -120,5 +120,18 @@ cucumber {
         name = project.getProperty("cucumber.name")
     }
 
-    plugin = ['pretty', 'io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm']
+    plugin = ['pretty', 'junit:build/reports/cucumber/report.xml', 'io.qameta.allure.cucumber8jvm.AllureCucumber8Jvm']
+}
+
+// Writes the Java arguments that start Cucumber without Gradle, for scripts/run-e2e-workers.sh. Several Cucumber JVMs
+// then run at the same time without a Gradle build for each of them.
+tasks.register('writeCucumberArgs') {
+    def runtime = sourceSets.test.runtimeClasspath
+    def argsFile = layout.buildDirectory.file('e2e-workers/java.args')
+    inputs.files(runtime).withPropertyName('runtimeClasspath').withNormalizer(ClasspathNormalizer)
+    outputs.file(argsFile)
+    outputs.upToDateWhen { false }
+    doLast {
+        argsFile.get().asFile.text = '-cp\n"' + runtime.asPath.replace('\\', '\\\\') + '"\n'
+    }
 }

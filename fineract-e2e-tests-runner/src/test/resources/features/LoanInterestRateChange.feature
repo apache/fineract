@@ -1786,7 +1786,7 @@ Feature: Loan interest rate change on repayment schedule
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 03 October 2025  |                 | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
-      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 14.78 | 14.78      | 0.0  | 11.01       |
+      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 14.78 | 14.78      | 0.0  | 10.99       |
       | 2  | 30   | 03 December 2025 |                 | 166.32          | 41.62         | 0.03     | 0.0  | 0.0       | 41.65 | 41.58 | 41.58      | 0.0  | 0.07        |
       | 3  | 31   | 03 January 2026  | 15 October 2025 | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025 | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
@@ -1794,21 +1794,21 @@ Feature: Loan interest rate change on repayment schedule
       | 6  | 31   | 03 April 2026    | 15 October 2025 | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 222.68 | 222.68     | 0.0  | 11.08       |
+      | 231.63        | 2.11     | 0.0  | 0.0       | 233.74 | 222.68 | 222.68     | 0.0  | 11.06       |
     When Admin sets the business date to "10 November 2025"
-    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.05 EUR transaction amount
+    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.08 EUR transaction amount
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late  | Outstanding |
       |    |      | 03 October 2025  |                  | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |       |             |
-      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 25.79 | 14.78      | 11.01 | 0.0         |
-      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.0      | 0.0  | 0.0       | 41.62 | 41.62 | 41.62      | 0.0   | 0.0         |
+      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 25.77 | 14.78      | 10.99 | 0.0         |
+      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.05     | 0.0  | 0.0       | 41.67 | 41.67 | 41.67      | 0.0   | 0.0         |
       | 3  | 31   | 03 January 2026  | 15 October 2025  | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025  | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 5  | 28   | 03 March 2026    | 15 October 2025  | 41.58           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 6  | 31   | 03 April 2026    | 15 October 2025  | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late  | Outstanding |
-      | 231.63        | 2.1      | 0.0  | 0.0       | 233.73 | 233.73 | 222.72     | 11.01 | 0.0         |
+      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 233.76 | 222.77     | 10.99 | 0.0         |
     And Loan is closed with zero outstanding balance and it's all installments have obligations met
 
 
@@ -1896,7 +1896,7 @@ Feature: Loan interest rate change on repayment schedule
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 03 October 2025  |                 | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
-      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 14.78 | 14.78      | 0.0  | 11.01       |
+      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 14.78 | 14.78      | 0.0  | 10.99       |
       | 2  | 30   | 03 December 2025 |                 | 166.32          | 41.62         | 0.03     | 0.0  | 0.0       | 41.65 | 41.58 | 41.58      | 0.0  | 0.07        |
       | 3  | 31   | 03 January 2026  | 15 October 2025 | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025 | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
@@ -1904,21 +1904,21 @@ Feature: Loan interest rate change on repayment schedule
       | 6  | 31   | 03 April 2026    | 15 October 2025 | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 222.68 | 222.68     | 0.0  | 11.08       |
+      | 231.63        | 2.11     | 0.0  | 0.0       | 233.74 | 222.68 | 222.68     | 0.0  | 11.06       |
     When Admin sets the business date to "10 November 2025"
-    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.05 EUR transaction amount
+    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.08 EUR transaction amount
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late  | Outstanding |
       |    |      | 03 October 2025  |                  | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |       |             |
-      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 25.79 | 14.78      | 11.01 | 0.0         |
-      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.0      | 0.0  | 0.0       | 41.62 | 41.62 | 41.62      | 0.0   | 0.0         |
+      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 25.77 | 14.78      | 10.99 | 0.0         |
+      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.05     | 0.0  | 0.0       | 41.67 | 41.67 | 41.67      | 0.0   | 0.0         |
       | 3  | 31   | 03 January 2026  | 15 October 2025  | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025  | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 5  | 28   | 03 March 2026    | 15 October 2025  | 41.58           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 6  | 31   | 03 April 2026    | 15 October 2025  | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late  | Outstanding |
-      | 231.63        | 2.1      | 0.0  | 0.0       | 233.73 | 233.73 | 222.72     | 11.01 | 0.0         |
+      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 233.76 | 222.77     | 10.99 | 0.0         |
     And Loan is closed with zero outstanding balance and it's all installments have obligations met
     And Admin set "LP2_ADV_CUSTOM_PMT_ALLOC_PROGRESSIVE_LOAN_SCHEDULE_HORIZONTAL" loan product "DEFAULT" transaction type to "NEXT_INSTALLMENT" future installment allocation rule
 
@@ -2006,7 +2006,7 @@ Feature: Loan interest rate change on repayment schedule
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 03 October 2025  |                 | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
-      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 14.78 | 14.78      | 0.0  | 11.01       |
+      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 14.78 | 14.78      | 0.0  | 10.99       |
       | 2  | 30   | 03 December 2025 |                 | 166.32          | 41.62         | 0.03     | 0.0  | 0.0       | 41.65 | 41.58 | 41.58      | 0.0  | 0.07        |
       | 3  | 31   | 03 January 2026  | 15 October 2025 | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025 | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
@@ -2014,13 +2014,13 @@ Feature: Loan interest rate change on repayment schedule
       | 6  | 31   | 03 April 2026    | 15 October 2025 | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 222.68 | 222.68     | 0.0  | 11.08       |
+      | 231.63        | 2.11     | 0.0  | 0.0       | 233.74 | 222.68 | 222.68     | 0.0  | 11.06       |
     When Admin sets the business date to "08 November 2025"
     And Admin runs inline COB job for Loan
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date       | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
       |    |      | 03 October 2025  |                 | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |      |             |
-      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 14.78 | 14.78      | 0.0  | 11.01       |
+      | 1  | 31   | 03 November 2025 |                 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 14.78 | 14.78      | 0.0  | 10.99       |
       | 2  | 30   | 03 December 2025 |                 | 166.32          | 41.62         | 0.04     | 0.0  | 0.0       | 41.66 | 41.58 | 41.58      | 0.0  | 0.08        |
       | 3  | 31   | 03 January 2026  | 15 October 2025 | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025 | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
@@ -2028,21 +2028,21 @@ Feature: Loan interest rate change on repayment schedule
       | 6  | 31   | 03 April 2026    | 15 October 2025 | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0  | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late | Outstanding |
-      | 231.63        | 2.14     | 0.0  | 0.0       | 233.77 | 222.68 | 222.68     | 0.0  | 11.09       |
+      | 231.63        | 2.12     | 0.0  | 0.0       | 233.75 | 222.68 | 222.68     | 0.0  | 11.07       |
     When Admin sets the business date to "10 November 2025"
-    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.05 EUR transaction amount
+    And Customer makes "AUTOPAY" repayment on "10 November 2025" with 11.08 EUR transaction amount
     Then Loan Repayment schedule has 6 periods, with the following data for periods:
       | Nr | Days | Date             | Paid date        | Balance of loan | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late  | Outstanding |
       |    |      | 03 October 2025  |                  | 231.59          |               |          | 0.0  |           | 0.0   | 0.0   |            |       |             |
-      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.1      | 0.0  | 0.0       | 25.79 | 25.79 | 14.78      | 11.01 | 0.0         |
-      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.0      | 0.0  | 0.0       | 41.62 | 41.62 | 41.62      | 0.0   | 0.0         |
+      | 1  | 31   | 03 November 2025 | 10 November 2025 | 207.9           | 23.69         | 2.08     | 0.0  | 0.0       | 25.77 | 25.77 | 14.78      | 10.99 | 0.0         |
+      | 2  | 30   | 03 December 2025 | 10 November 2025 | 166.32          | 41.62         | 0.05     | 0.0  | 0.0       | 41.67 | 41.67 | 41.67      | 0.0   | 0.0         |
       | 3  | 31   | 03 January 2026  | 15 October 2025  | 124.74          | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 4  | 31   | 03 February 2026 | 15 October 2025  | 83.16           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 5  | 28   | 03 March 2026    | 15 October 2025  | 41.58           | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
       | 6  | 31   | 03 April 2026    | 15 October 2025  | 0.0             | 41.58         | 0.0      | 0.0  | 0.0       | 41.58 | 41.58 | 41.58      | 0.0   | 0.0         |
     And Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due    | Paid   | In advance | Late  | Outstanding |
-      | 231.63        | 2.1      | 0.0  | 0.0       | 233.73 | 233.73 | 222.72     | 11.01 | 0.0         |
+      | 231.63        | 2.13     | 0.0  | 0.0       | 233.76 | 233.76 | 222.77     | 10.99 | 0.0         |
     And Loan is closed with zero outstanding balance and it's all installments have obligations met
 
   @TestRailId:C4680

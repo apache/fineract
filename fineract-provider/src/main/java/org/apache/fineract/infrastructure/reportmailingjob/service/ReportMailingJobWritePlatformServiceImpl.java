@@ -38,6 +38,7 @@ import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJ
 import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJobRepository;
 import org.apache.fineract.infrastructure.reportmailingjob.domain.ReportMailingJobRepositoryWrapper;
 import org.apache.fineract.infrastructure.reportmailingjob.validation.ReportMailingJobValidator;
+import org.apache.fineract.infrastructure.security.exception.NoAuthorizationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.calendar.service.CalendarUtils;
 import org.apache.fineract.useradministration.domain.AppUser;
@@ -84,6 +85,7 @@ public class ReportMailingJobWritePlatformServiceImpl implements ReportMailingJo
             // get the stretchy Report object
             final Report stretchyReport = this.reportRepositoryWrapper.findOneThrowExceptionIfNotFound(
                     jsonCommand.longValueOfParameterNamed(ReportMailingJobConstants.STRETCHY_REPORT_ID_PARAM_NAME));
+            validateReportPermission(appUser, stretchyReport);
 
             // create an instance of ReportMailingJob class from the JsonCommand
             // object
@@ -130,6 +132,13 @@ public class ReportMailingJobWritePlatformServiceImpl implements ReportMailingJo
 
                 // update the stretchy report
                 reportMailingJob.setStretchyReport(stretchyReport);
+            }
+
+            // Whoever decides what is sent, or to whom, must be allowed to run the report themselves
+            if (changes.containsKey(ReportMailingJobConstants.STRETCHY_REPORT_ID_PARAM_NAME)
+                    || changes.containsKey(ReportMailingJobConstants.STRETCHY_REPORT_PARAM_MAP_PARAM_NAME)
+                    || changes.containsKey(ReportMailingJobConstants.EMAIL_RECIPIENTS_PARAM_NAME)) {
+                validateReportPermission(this.platformSecurityContext.authenticatedUser(), reportMailingJob.getStretchyReport());
             }
 
             // check if the recurrence was updated
@@ -215,6 +224,12 @@ public class ReportMailingJobWritePlatformServiceImpl implements ReportMailingJo
         return new CommandProcessingResultBuilder() //
                 .withEntityId(reportMailingJobId) //
                 .build();
+    }
+
+    private static void validateReportPermission(final AppUser user, final Report report) {
+        if (report != null && user.hasNotPermissionForReport(report.getReportName())) {
+            throw new NoAuthorizationException("Not authorised to run report: " + report.getReportName());
+        }
     }
 
     private static ReportMailingJob newReportMailingJob(final JsonCommand jsonCommand, final Report stretchyReport,
@@ -388,7 +403,6 @@ public class ReportMailingJobWritePlatformServiceImpl implements ReportMailingJo
         }
 
         LOG.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.charge.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.charge.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 }

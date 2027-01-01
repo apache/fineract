@@ -73,6 +73,7 @@ class StaffImportHandlerRowProcessingTest {
             row.createCell(StaffConstants.IS_LOAN_OFFICER).setCellValue(true);
             row.createCell(StaffConstants.IS_ACTIVE_COL).setCellValue(true);
             row.createCell(StaffConstants.EXTERNAL_ID_COL).setCellValue("external-1");
+            row.createCell(StaffConstants.MOBILE_NO_COL).setCellValue("07123456789");
 
             Count count = handler.process(workbook, "en", "dd MMMM yyyy");
 
@@ -81,6 +82,7 @@ class StaffImportHandlerRowProcessingTest {
             ArgumentCaptor<StaffData> captured = ArgumentCaptor.forClass(StaffData.class);
             verify(dataMapper).map(captured.capture());
             StaffData staff = captured.getValue();
+            assertThat(staff.getMobileNo()).isEqualTo("07123456789");
             assertThat(staff.getOfficeId()).isEqualTo(1L);
             assertThat(staff.getFirstname()).isEqualTo("First1");
             assertThat(staff.getLastname()).isEqualTo("Last1");

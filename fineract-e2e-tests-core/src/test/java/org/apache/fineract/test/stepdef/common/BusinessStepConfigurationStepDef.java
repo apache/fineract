@@ -102,6 +102,22 @@ public class BusinessStepConfigurationStepDef extends AbstractStepDef {
         }
     }
 
+    @Then("Admin verifies configured business steps for {string} contain:")
+    public void verifyConfiguredBusinessStepsContain(String jobName, DataTable dataTable) {
+        JobBusinessStepConfigData response = workFlowJobHelper.getConfiguredWorkflowSteps(jobName);
+        List<String> actualStepNames = response.getBusinessSteps().stream()//
+                .map(BusinessStep::getStepName)//
+                .toList();
+        log.debug("Configured business steps for '{}': {}", jobName, actualStepNames);
+
+        for (Map<String, String> row : dataTable.asMaps(String.class, String.class)) {
+            String expectedStepName = row.get("stepName");
+            assertThat(actualStepNames)//
+                    .as("Configured steps for '%s' should contain '%s' but got: %s", jobName, expectedStepName, actualStepNames)//
+                    .contains(expectedStepName);
+        }
+    }
+
     @Then("Admin verifies available business steps for {string} contain:")
     public void verifyAvailableBusinessStepsContain(String jobName, DataTable dataTable) {
         JobBusinessStepDetail response = workFlowJobHelper.getAvailableWorkflowSteps(jobName);

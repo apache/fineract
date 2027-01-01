@@ -395,6 +395,59 @@ class LoanApplicationTermsLeapYearInterestTest {
         assertThat(sum(interests)).isEqualByComparingTo("3660.00");
     }
 
+    @ParameterizedTest(name = "0.1% a day from {0} to {1} = {2}")
+    @CsvSource({ "2024-01-01, 2024-02-01, 310.00", "2023-12-15, 2024-01-15, 310.00", "2025-01-01, 2025-02-01, 310.00" })
+    void decliningInterestOfARateEnteredPerDayIsChargedAsEntered(String periodStart, String periodEnd, String expectedInterest) {
+        assertThat(periodInterest(dailyRateTerms(PeriodFrequencyType.DAYS, "0.1", MONTHS), periodStart, periodEnd))
+                .isEqualByComparingTo(expectedInterest);
+    }
+
+    @Test
+    void decliningInterestOfARateNotEnteredPerDayStaysLeapYearAware() {
+        assertThat(periodInterest(dailyRateTerms(MONTHS, "3", MONTHS), "2024-01-01", "2024-02-01")).isEqualByComparingTo("309.15");
+    }
+
+    @Test
+    void decliningInterestOfAWholeTermRateWithDailyRepaymentsIsChargedAsEntered() {
+        // 12% for 3 installments of 30 days: 12 / 90 * 365 = 48.666665% a year, 4% for 30 days
+        assertThat(periodInterest(dailyRateTerms(PeriodFrequencyType.WHOLE_TERM, "12", "48.666665", PeriodFrequencyType.DAYS), "2024-01-01",
+                "2024-01-31")).isEqualByComparingTo("400.00");
+    }
+
+    @Test
+    void decliningInterestOfAWholeTermRateWithMonthlyRepaymentsStaysLeapYearAware() {
+        // 12% for 3 months: 12 / 3 * 12 = 48% a year
+        assertThat(periodInterest(dailyRateTerms(PeriodFrequencyType.WHOLE_TERM, "12", "48", MONTHS), "2024-01-01", "2024-02-01"))
+                .isEqualByComparingTo("406.56");
+    }
+
+    @Test
+    void aChangedRateOfARateEnteredPerDayIsConvertedWithTheSame365() {
+        final LoanApplicationTerms terms = dailyRateTerms(PeriodFrequencyType.DAYS, "0.1", MONTHS);
+        // 73% a year is 0.2% a day
+        terms.updateAnnualNominalInterestRate(new BigDecimal("73"));
+
+        assertThat(periodInterest(terms, "2024-01-01", "2024-02-01")).isEqualByComparingTo("620.00");
+    }
+
+    private LoanApplicationTerms dailyRateTerms(PeriodFrequencyType interestRatePeriodFrequencyType, String interestRatePerPeriod,
+            PeriodFrequencyType repaymentFrequencyType) {
+        return dailyRateTerms(interestRatePeriodFrequencyType, interestRatePerPeriod, "36.5", repaymentFrequencyType);
+    }
+
+    private LoanApplicationTerms dailyRateTerms(PeriodFrequencyType interestRatePeriodFrequencyType, String interestRatePerPeriod,
+            String annualRate, PeriodFrequencyType repaymentFrequencyType) {
+        return terms(DECLINING_BALANCE, DaysInYearType.ACTUAL, DaysInMonthType.ACTUAL, InterestCalculationPeriodMethod.DAILY, TEN_THOUSAND,
+                LocalDate.of(2024, 1, 1), null, null, emptyList(), interestRatePeriodFrequencyType, new BigDecimal(interestRatePerPeriod),
+                new BigDecimal(annualRate), repaymentFrequencyType);
+    }
+
+    private BigDecimal periodInterest(LoanApplicationTerms terms, String periodStart, String periodEnd) {
+        return terms.calculateTotalInterestForPeriod(new DefaultPaymentPeriodsInOneYearCalculator(), ZERO, 1, MC,
+                Money.zero(fromApplicationCurrency(currency)), terms.getPrincipal(), LocalDate.parse(periodStart),
+                LocalDate.parse(periodEnd)).interest().getAmount();
+    }
+
     private BigDecimal flatInterestWithRate(PeriodFrequencyType interestRatePeriodFrequencyType, String interestRatePerPeriod,
             String annualRate, PeriodFrequencyType repaymentFrequencyType, String loanStart, String loanEnd) {
         final LoanApplicationTerms terms = terms(FLAT, DaysInYearType.ACTUAL, DaysInMonthType.ACTUAL, InterestCalculationPeriodMethod.DAILY,

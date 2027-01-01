@@ -38,6 +38,7 @@ import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanc
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeBalanceServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomePlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.CapitalizedIncomeWritePlatformServiceImpl;
+import org.apache.fineract.portfolio.loanaccount.service.InterestScheduleModelRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAmortizationAllocationService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
@@ -45,10 +46,13 @@ import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWrite
 import org.apache.fineract.portfolio.loanaccount.service.LoanDeferredChargeWritePlatformServiceImpl;
 import org.apache.fineract.portfolio.loanaccount.service.LoanJournalEntryPoster;
 import org.apache.fineract.portfolio.loanaccount.service.LoanMaximumAmountCalculator;
+import org.apache.fineract.portfolio.loanaccount.service.LoanMeetingCalendarService;
+import org.apache.fineract.portfolio.loanaccount.service.LoanPlannedCashFlowReader;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.ProgressiveLoanTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.service.ProgressiveLoanTransactionValidatorImpl;
 import org.apache.fineract.portfolio.loanaccount.service.ReprocessLoanTransactionsService;
+import org.apache.fineract.portfolio.loanproduct.calc.EMICalculator;
 import org.apache.fineract.portfolio.paymentdetail.service.PaymentDetailWritePlatformService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -106,10 +110,21 @@ public class ProgressiveLoanAccountConfiguration {
             BusinessEventNotifierService businessEventNotifierService, ExternalIdFactory externalIdFactory,
             LoanJournalEntryPoster journalEntryPoster, LoanAmortizationAllocationService loanAmortizationAllocationService,
             LoanAmortizationAllocationMappingRepository loanAmortizationAllocationMappingRepository,
-            LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository) {
+            LoanDeferredChargeWindowHistoryRepository loanDeferredChargeWindowHistoryRepository,
+            org.apache.fineract.portfolio.loanaccount.repository.LoanEffectiveRateCalculationRepository loanEffectiveRateCalculationRepository) {
         return new LoanDeferredChargeWritePlatformServiceImpl(loanTransactionRepository, deferredChargeBalanceRepository,
                 businessEventNotifierService, externalIdFactory, journalEntryPoster, loanAmortizationAllocationService,
-                loanAmortizationAllocationMappingRepository, loanDeferredChargeWindowHistoryRepository);
+                loanAmortizationAllocationMappingRepository, loanDeferredChargeWindowHistoryRepository,
+                loanEffectiveRateCalculationRepository);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(LoanPlannedCashFlowReader.class)
+    public LoanPlannedCashFlowReader loanPlannedCashFlowReader(
+            InterestScheduleModelRepositoryWrapper interestScheduleModelRepositoryWrapper, EMICalculator emiCalculator,
+            LoanMeetingCalendarService loanMeetingCalendarService, LoanTransactionRepository loanTransactionRepository) {
+        return new LoanPlannedCashFlowReader(interestScheduleModelRepositoryWrapper, emiCalculator, loanMeetingCalendarService,
+                loanTransactionRepository);
     }
 
 }

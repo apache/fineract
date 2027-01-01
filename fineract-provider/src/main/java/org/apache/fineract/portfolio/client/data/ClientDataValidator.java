@@ -540,6 +540,7 @@ public final class ClientDataValidator {
         }
 
         if (this.fromApiJsonHelper.parameterExists("isStaff", element)) {
+            atLeastOneParameterPassedForUpdate = true;
             final Boolean isStaffFlag = this.fromApiJsonHelper.extractBooleanNamed("isStaff", element);
             baseDataValidator.reset().parameter("isStaff").value(isStaffFlag).notNull();
         }

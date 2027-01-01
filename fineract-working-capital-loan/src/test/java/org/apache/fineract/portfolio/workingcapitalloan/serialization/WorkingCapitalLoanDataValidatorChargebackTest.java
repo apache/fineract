@@ -196,14 +196,11 @@ class WorkingCapitalLoanDataValidatorChargebackTest {
     }
 
     @Test
-    void shouldRejectChargebackWhenTheLoanHasARuleBasedRule() {
-        // The rule based split is not implemented yet.
+    void shouldAcceptChargebackWhenTheLoanHasARuleBasedRule() {
         when(loan.getCreditAllocationRules()).thenReturn(List.of(new WorkingCapitalLoanCreditAllocationRule(loan,
                 CreditAllocationTransactionType.CHARGEBACK, CreditAllocationStrategy.RULE_BASED,
                 List.of(AllocationType.PENALTY, AllocationType.FEE, AllocationType.PRINCIPAL))));
-        final GeneralPlatformDomainRuleException ex = assertThrows(GeneralPlatformDomainRuleException.class,
-                () -> validate(body("10.00"), BigDecimal.ZERO));
-        assertThat(ex.getGlobalisationMessageCode()).isEqualTo("error.msg.wc.loan.chargeback.credit.allocation.strategy.not.supported");
+        assertDoesNotThrow(() -> validate(body("10.00"), BigDecimal.ZERO));
     }
 
     private static JsonObject body(final String amount) {

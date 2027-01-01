@@ -127,7 +127,6 @@ public class ProvisioningCategoryWritePlatformServiceJpaRepositoryImpl implement
                     "Provisioning Cateory with name `" + name + "` already exists", "category name", name);
         }
         log.error("Error occurred.", dve);
-        throw ErrorHandler.getMappable(dve, "error.msg.charge.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+        throw ErrorHandler.getMappable(dve, "error.msg.charge.unknown.data.integrity.issue", "Unknown data integrity issue with resource.");
     }
 }

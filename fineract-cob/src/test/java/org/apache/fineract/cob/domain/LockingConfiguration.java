@@ -24,19 +24,23 @@ import static org.apache.fineract.query.QMWcLoanAccountLocks.mWcLoanAccountLocks
 
 import com.querydsl.sql.SQLQueryFactory;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.config.FineractProperties;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseType;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @TestConfiguration(proxyBeanMethods = false)
+@EnableConfigurationProperties(FineractProperties.class)
 @RequiredArgsConstructor
 class LockingConfiguration {
 
     private final JdbcTemplate jdbcTemplate;
+    private final FineractProperties fineractProperties;
     private final SQLQueryFactory queryFactory;
 
     @Bean
@@ -53,19 +57,20 @@ class LockingConfiguration {
 
     @Bean
     LockingService loanLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
-        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mLoanAccountLocks, mLoanAccountLocks.loanId,
-                mLoanAccountLocks.lockOwner);
+        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mLoanAccountLocks,
+                mLoanAccountLocks.loanId, mLoanAccountLocks.lockOwner, mLoanAccountLocks.version, mLoanAccountLocks.lockPlacedOn);
     }
 
     @Bean
     LockingService workingCapitalLoanLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
-        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mWcLoanAccountLocks, mWcLoanAccountLocks.loanId,
-                mWcLoanAccountLocks.lockOwner);
+        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mWcLoanAccountLocks,
+                mWcLoanAccountLocks.loanId, mWcLoanAccountLocks.lockOwner, mWcLoanAccountLocks.version, mWcLoanAccountLocks.lockPlacedOn);
     }
 
     @Bean
     LockingService savingsLocks(final DatabaseSpecificSQLGenerator sqlGenerator) {
-        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, queryFactory, mSavingsAccountLocks, mSavingsAccountLocks.savingsId,
-                mSavingsAccountLocks.lockOwner);
+        return new DatabaseLockingService(jdbcTemplate, sqlGenerator, fineractProperties, queryFactory, mSavingsAccountLocks,
+                mSavingsAccountLocks.savingsId, mSavingsAccountLocks.lockOwner, mSavingsAccountLocks.version,
+                mSavingsAccountLocks.lockPlacedOn);
     }
 }

@@ -86,6 +86,8 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
     private WorkingCapitalLoanDelinquencyClassificationService classificationService;
     @Mock
     private WorkingCapitalLoanTransactionRepository transactionRepository;
+    @Mock
+    private WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker;
 
     @InjectMocks
     private WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl underTest;
@@ -399,6 +401,44 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
         assertPeriod(3, "1550", "100", "1450", null);
     }
 
+    /** Near the end of the loan: 30 of principal and 20 of a charged-back fee are left. */
+    @Test
+    void theMinimumPaymentIncludesTheOutstandingChargedBackCharges() {
+        principalOutstanding("30");
+        chargebacks(chargeback(20, "50"));
+        chargedBackCharges("20");
+
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertPeriod(1, "50", "0", "50", null);
+    }
+
+    /**
+     * The same amounts as in {@code repaymentAfterAChargebackPaysAnEndedPeriodOnlyUpToItsCap}, but a part of the
+     * chargeback is a fee that was paid again. The cap of the ended period must not change.
+     */
+    @Test
+    void aRepaidChargedBackFeeKeepsTheCapOfAnEndedPeriod() {
+        cappedSecondPeriodWithAChargebackInTheThird();
+        underTest.reprocessSchedulePeriods(loan);
+        final BigDecimal expected = period(2).getExpectedAmount();
+        periods.clear();
+        addPeriod(1);
+
+        cappedSecondPeriodWithAChargebackInTheThird();
+        repaidPrincipal(payment(5, "2000"), payment(35, "400"), payment(68, "400"));
+        chargedBackCharges("0");
+        when(chargedBackChargeTracker.reductions(loan)).thenReturn(List.of(payment(68, "200")));
+        underTest.reprocessSchedulePeriods(loan);
+
+        assertThat(period(2).getExpectedAmount()).isEqualByComparingTo(expected);
+    }
+
+    private void chargedBackCharges(final String outstanding) {
+        when(balance.hasChargedBackCharges()).thenReturn(true);
+        when(chargedBackChargeTracker.outstanding(LOAN_ID)).thenReturn(new BigDecimal(outstanding));
+    }
+
     private void cappedSecondPeriodWithAChargebackInTheThird() {
         addPeriod(2);
         addPeriod(3);
@@ -455,8 +495,7 @@ class WorkingCapitalLoanDelinquencyChargebackTest {
 
     private void chargebacks(final TransactionDateAndAmountHolder... chargebacks) {
         when(transactionRepository.findActiveChargebackAmounts(LOAN_ID)).thenReturn(List.of(chargebacks));
-        when(transactionRepository.fetchTransactionDateAndPrincipalPortion(LOAN_ID, List.of(LoanTransactionType.CHARGEBACK)))
-                .thenReturn(List.of(chargebacks));
+        when(transactionRepository.fetchChargebackDateAndAmountDueAgain(LOAN_ID)).thenReturn(List.of(chargebacks));
     }
 
     private static TransactionDateAndAmountHolder payment(final int day, final String amount) {

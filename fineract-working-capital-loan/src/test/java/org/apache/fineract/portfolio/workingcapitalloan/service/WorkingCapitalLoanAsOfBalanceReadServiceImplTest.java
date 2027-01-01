@@ -145,6 +145,22 @@ public class WorkingCapitalLoanAsOfBalanceReadServiceImplTest {
     }
 
     @Test
+    @DisplayName("The charged-back fees and penalties are quoted with the charges")
+    public void addsTheChargedBackFeesAndPenalties() {
+        givenPrincipalTransactions(amount("9000"), BigDecimal.ZERO);
+        when(chargeRepository.sumChargedKnownBy(eq(LOAN_ID), eq(false), eq(AS_OF))).thenReturn(amount("40"));
+        when(chargeRepository.sumChargedKnownBy(eq(LOAN_ID), eq(true), eq(AS_OF))).thenReturn(amount("25"));
+        balance.setFeeChargedBack(amount("10"));
+        balance.setPenaltyChargedBack(amount("5"));
+
+        final WorkingCapitalLoanAsOfBalanceData asOf = retrieve();
+
+        assertThat(asOf.feeOutstanding()).isEqualByComparingTo("50");
+        assertThat(asOf.penaltyOutstanding()).isEqualByComparingTo("30");
+        assertThat(asOf.totalOutstanding()).isEqualByComparingTo("9080");
+    }
+
+    @Test
     @DisplayName("Penalties are scoped to the quote date in their own right, not folded in with fees")
     public void scopesPenaltiesToTheQuoteDateSeparately() {
         givenPrincipalTransactions(amount("9000"), BigDecimal.ZERO);

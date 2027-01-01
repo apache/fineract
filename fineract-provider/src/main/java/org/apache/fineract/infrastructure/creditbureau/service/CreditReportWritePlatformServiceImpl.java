@@ -206,7 +206,7 @@ public class CreditReportWritePlatformServiceImpl implements CreditReportWritePl
                 this.creditReportRepository.delete(creditReport);
             } catch (final JpaSystemException | DataIntegrityViolationException dve) {
                 throw ErrorHandler.getMappable(dve, "error.msg.cund.unknown.data.integrity.issue",
-                        "Unknown data integrity issue with resource: " + dve.getMostSpecificCause().getMessage());
+                        "Unknown data integrity issue with resource.");
             }
         }
         return new CommandProcessingResultBuilder() //
@@ -216,6 +216,6 @@ public class CreditReportWritePlatformServiceImpl implements CreditReportWritePl
 
     private void handleTokenDataIntegrityIssues(final Throwable realCause) {
         throw ErrorHandler.getMappable(realCause, "error.msg.cund.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 }

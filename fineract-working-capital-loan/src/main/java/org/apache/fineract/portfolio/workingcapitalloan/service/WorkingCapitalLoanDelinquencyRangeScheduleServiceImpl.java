@@ -71,6 +71,7 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
     private final WorkingCapitalLoanDelinquencyClassificationService delinquencyClassificationService;
     private final WorkingCapitalLoanTransactionRepository transactionRepository;
     private final WorkingCapitalLoanChargebackAfterMaturityResolver chargebackAfterMaturityResolver;
+    private final WorkingCapitalLoanChargedBackChargeTracker chargedBackChargeTracker;
 
     @Override
     public boolean generateInitialPeriod(WorkingCapitalLoan loan) {
@@ -443,20 +444,24 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
     private void capPeriodsEndedBeforeChargeback(final WorkingCapitalLoan loan,
             final List<WorkingCapitalLoanDelinquencyRangeSchedule> periods, final LocalDate chargebackDate,
             final List<TransactionDateAndAmountHolder> chargebacks) {
-        final BigDecimal principalOutstanding = principalOutstandingWithoutReductionsSince(loan, chargebackDate);
+        final BigDecimal remainingBalance = remainingBalanceWithoutReductionsSince(loan, chargebackDate);
         periods.stream().filter(period -> DateUtils.isBefore(period.getToDate(), chargebackDate))
-                .forEach(period -> capPeriodToRemainingBalance(period, withoutLaterChargebacks(principalOutstanding, period, chargebacks)));
+                .forEach(period -> capPeriodToRemainingBalance(period, withoutLaterChargebacks(remainingBalance, period, chargebacks)));
     }
 
     /**
-     * The principal outstanding plus all that decreased it on or after the date: the repaid principal, the discount fee
-     * adjustments and the write-off. The chargebacks since the date are still part of it.
+     * The remaining balance plus all that decreased it on or after the date: the repaid principal, the discount fee
+     * adjustments, the write-off and the reductions of the charged-back fees and penalties. The chargebacks since the
+     * date are still part of it.
      */
-    private BigDecimal principalOutstandingWithoutReductionsSince(final WorkingCapitalLoan loan, final LocalDate date) {
+    private BigDecimal remainingBalanceWithoutReductionsSince(final WorkingCapitalLoan loan, final LocalDate date) {
         final LocalDate dayBefore = date.minusDays(1);
         final BigDecimal repaidPrincipal = TransactionDateAndAmountHolder.sumAfter(transactionRepository
                 .fetchTransactionDateAndPrincipalPortion(loan.getId(), LoanTransactionType.getRepaymentLikeTransactionTypes()), dayBefore);
-        return MathUtil.add(principalOutstanding(loan), loan.getBalance().getPrincipalWrittenOff(), repaidPrincipal,
+        final BigDecimal reducedCharges = loan.getBalance().hasChargedBackCharges()
+                ? TransactionDateAndAmountHolder.sumAfter(chargedBackChargeTracker.reductions(loan), dayBefore)
+                : BigDecimal.ZERO;
+        return MathUtil.add(remainingBalance(loan), loan.getBalance().getPrincipalWrittenOff(), repaidPrincipal, reducedCharges,
                 transactionRepository.sumDiscountFeeAdjustmentsAfter(loan.getId(), LoanTransactionType.DISCOUNT_FEE_ADJUSTMENT, dayBefore));
     }
 
@@ -863,32 +868,41 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
         period.setMinPaymentCriteriaMet(null);
     }
 
-    private BigDecimal principalOutstanding(final WorkingCapitalLoan loan) {
+    /**
+     * The balance that the minimum payments can demand: the principal outstanding plus the charged-back fees and
+     * penalties that are still outstanding. The other charges are not part of it.
+     */
+    private BigDecimal remainingBalance(final WorkingCapitalLoan loan) {
         final WorkingCapitalLoanBalance balance = loan.getBalance();
-        return balance != null ? balance.getPrincipalOutstanding() : null;
+        if (balance == null) {
+            return null;
+        }
+        return balance.hasChargedBackCharges()
+                ? MathUtil.add(balance.getPrincipalOutstanding(), chargedBackChargeTracker.outstanding(loan.getId()))
+                : balance.getPrincipalOutstanding();
     }
 
     private void capPeriodToRemainingBalance(final WorkingCapitalLoanDelinquencyRangeSchedule period, final WorkingCapitalLoan loan) {
-        final BigDecimal principalOutstanding = principalOutstanding(loan);
-        if (principalOutstanding != null) {
-            capPeriodToRemainingBalance(period, withoutLaterChargebacks(principalOutstanding, period, chargebacksInBalance(loan)));
+        final BigDecimal remainingBalance = remainingBalance(loan);
+        if (remainingBalance != null) {
+            capPeriodToRemainingBalance(period, withoutLaterChargebacks(remainingBalance, period, chargebacksInBalance(loan)));
         }
     }
 
     private void applyRemainingBalanceCap(final WorkingCapitalLoan loan) {
-        final BigDecimal principalOutstanding = principalOutstanding(loan);
-        if (principalOutstanding == null) {
+        final BigDecimal remainingBalance = remainingBalance(loan);
+        if (remainingBalance == null) {
             return;
         }
         final List<TransactionDateAndAmountHolder> chargebacks = chargebacksInBalance(loan);
         final BigDecimal totalChargedBack = chargebacks.stream().map(TransactionDateAndAmountHolder::transactionAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         // The lowest cap that a period can have. The query finds all the periods that can exceed their own cap.
-        final BigDecimal lowestCap = principalOutstanding.subtract(totalChargedBack).max(BigDecimal.ZERO);
+        final BigDecimal lowestCap = remainingBalance.subtract(totalChargedBack).max(BigDecimal.ZERO);
         final List<WorkingCapitalLoanDelinquencyRangeSchedule> cappedPeriods = new ArrayList<>();
         for (final WorkingCapitalLoanDelinquencyRangeSchedule period : loanDelinquencyRangeScheduleRepository
                 .findOpenPeriodsExceedingRemainingBalanceCap(loan.getId(), lowestCap)) {
-            if (capPeriodToRemainingBalance(period, withoutLaterChargebacks(principalOutstanding, period, chargebacks))) {
+            if (capPeriodToRemainingBalance(period, withoutLaterChargebacks(remainingBalance, period, chargebacks))) {
                 cappedPeriods.add(period);
             }
         }
@@ -898,38 +912,38 @@ public class WorkingCapitalLoanDelinquencyRangeScheduleServiceImpl implements Wo
     }
 
     /**
-     * The principal of the chargebacks that is part of the principal outstanding. Loans without a chargeback do not
-     * need the query.
+     * The amounts that the chargebacks made due again and that are part of the remaining balance. Loans without a
+     * chargeback do not need the query.
      */
     private List<TransactionDateAndAmountHolder> chargebacksInBalance(final WorkingCapitalLoan loan) {
         final WorkingCapitalLoanBalance balance = loan.getBalance();
-        return balance != null && MathUtil.isGreaterThanZero(balance.getPrincipalChargedBack())
-                ? transactionRepository.fetchTransactionDateAndPrincipalPortion(loan.getId(), List.of(LoanTransactionType.CHARGEBACK))
+        return balance != null && (MathUtil.isGreaterThanZero(balance.getPrincipalChargedBack()) || balance.hasChargedBackCharges())
+                ? transactionRepository.fetchChargebackDateAndAmountDueAgain(loan.getId())
                 : List.of();
     }
 
     /**
-     * The principal outstanding without the chargebacks dated after the period. The customer did not owe these amounts
-     * in the period, so a later chargeback must not raise the expected amount of an ended period.
+     * The remaining balance without the chargebacks dated after the period. The customer did not owe these amounts in
+     * the period, so a later chargeback must not raise the expected amount of an ended period.
      */
-    private static BigDecimal withoutLaterChargebacks(final BigDecimal principalOutstanding,
+    private static BigDecimal withoutLaterChargebacks(final BigDecimal remainingBalance,
             final WorkingCapitalLoanDelinquencyRangeSchedule period, final List<TransactionDateAndAmountHolder> chargebacks) {
-        return principalOutstanding.subtract(TransactionDateAndAmountHolder.sumAfter(chargebacks, period.getToDate())).max(BigDecimal.ZERO);
+        return remainingBalance.subtract(TransactionDateAndAmountHolder.sumAfter(chargebacks, period.getToDate())).max(BigDecimal.ZERO);
     }
 
     /**
      * Shrinks the period's expected amount to at most what the customer can still owe against it
-     * ({@code paidAmount + principalOutstanding}). Reaching zero outstanding this way counts as the minimum payment
+     * ({@code paidAmount + remainingBalance}). Reaching zero outstanding this way counts as the minimum payment
      * criteria being met (the remaining balance is fully paid) - including for a period the repayment cascade skipped
      * because the debt ran out before reaching it.
      */
     private boolean capPeriodToRemainingBalance(final WorkingCapitalLoanDelinquencyRangeSchedule period,
-            final BigDecimal principalOutstanding) {
+            final BigDecimal remainingBalance) {
         if (Boolean.TRUE.equals(period.getMinPaymentCriteriaMet()) || period.getExpectedAmount() == null) {
             return false;
         }
         final BigDecimal paidAmount = MathUtil.nullToZero(period.getPaidAmount());
-        final BigDecimal cap = paidAmount.add(principalOutstanding);
+        final BigDecimal cap = paidAmount.add(remainingBalance);
         if (period.getExpectedAmount().compareTo(cap) <= 0) {
             return false;
         }

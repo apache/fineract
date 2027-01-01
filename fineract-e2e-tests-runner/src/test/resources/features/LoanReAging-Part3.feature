@@ -3776,7 +3776,7 @@ Feature: LoanReAging - Part3
     When Loan Pay-off is made on "28 January 2027"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C132516 @AdvancedPaymentAllocation
   Scenario: Verify additional disbursement after re-aging gets its own down payment installment on interest bearing loan - EQUAL_AMORTIZATION_FULL_INTEREST
     When Admin sets the business date to "01 September 2026"
     When Admin creates a client with random data
@@ -3813,7 +3813,7 @@ Feature: LoanReAging - Part3
     When Loan Pay-off is made on "28 January 2027"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C132517 @AdvancedPaymentAllocation
   Scenario: Verify additional disbursement after re-aged maturity date gets its own down payment installment on interest bearing loan - EQUAL_AMORTIZATION_FULL_INTEREST
     When Admin sets the business date to "01 September 2026"
     When Admin creates a client with random data
@@ -3848,7 +3848,7 @@ Feature: LoanReAging - Part3
     When Loan Pay-off is made on "28 January 2027"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
 
-  @AdvancedPaymentAllocation
+  @TestRailId:C132518 @AdvancedPaymentAllocation
   Scenario: Verify down payment installments of disbursements before and after re-aging are kept on zero interest loan
     When Admin sets the business date to "01 September 2026"
     When Admin creates a client with random data

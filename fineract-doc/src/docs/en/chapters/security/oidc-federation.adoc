@@ -595,9 +595,11 @@ Auth0 namespaces custom claims with a URI prefix. Use an Auth0 Action to add `ht
 
 `OidcTenantAwareFilter` resolves the active tenant in priority order:
 
-1. Configurable JWT claim (value of `tenant-claim-name` property)
-2. HTTP header `Fineract-Platform-TenantId`
-3. Query parameter `tenantIdentifier`
+1. The issuer of the token, when a per-tenant configuration exists for it
+2. The issuer of the token, when its entry in `issuers[]` has a `tenantId`
+3. Configurable JWT claim (value of `tenant-claim-name` property)
+4. HTTP header `Fineract-Platform-TenantId`
+5. Query parameter `tenantIdentifier`
 
 If no tenant can be resolved, the filter chain continues without setting a tenant context; subsequent Spring Security validation will reject the request.
 

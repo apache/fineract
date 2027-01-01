@@ -911,7 +911,6 @@ Current limitations of the Working Capital amortization model:
 * *Flat amortization*: Defined in the enum (`WorkingCapitalAmortizationType.FLAT`) but not supported in the current implementation. Phase 2.
 * *Partial fee adjustments*: Only full fee adjustments are supported. Partial fee adjustments are planned for Phase 2.
 * *Partial discount fee adjustments*: Discount fee adjustment transactions can reduce an active discount fee up to the remaining discount amount.
-* *Chargeback*: Not yet implemented. Phase 2.
 * *No traditional repayment schedule*: WC loans have no fixed installments or maturity date like term loans. Repayments are sales-based.
 * *Transaction availability depends on status*: Repayments are limited to active/overpaid loans, credit balance refunds to overpaid loans, and goodwill credits to active/closed-obligations-met/overpaid loans.
 * *Single disbursement (business rule)*: While the schema and domain model support multiple disbursement detail rows (`List<WorkingCapitalLoanDisbursementDetails>`), the current business logic restricts WC loans to a single disbursement event.

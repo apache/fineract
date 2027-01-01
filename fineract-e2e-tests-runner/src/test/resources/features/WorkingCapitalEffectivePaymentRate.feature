@@ -5,6 +5,7 @@ Feature: Working Capital effective payment rate
   Background:
     Given Global configuration "enable-business-date" is enabled
 
+  @TestRailId:C132507
   Scenario: TPV loan details expose effectivePaymentRate equal to the initial paymentRate when no rate change exists
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
@@ -21,6 +22,7 @@ Feature: Working Capital effective payment rate
     And Working Capital loan account event schema contains field "effectivePaymentRate"
     Then Admin closes the Working Capital loan with a full repayment on "01 January 2026"
 
+  @TestRailId:C132508
   Scenario: After a TPV rate change, paymentRate stays initial while effectivePaymentRate reflects the rate in force
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data
@@ -40,6 +42,7 @@ Feature: Working Capital effective payment rate
     And Working Capital Loan period payment rate in effect is "12.5"
     Then Admin closes the Working Capital loan with a full repayment on "15 January 2026"
 
+  @TestRailId:C132509
   Scenario: ANNUAL_EIR loan details have null effectivePaymentRate
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data

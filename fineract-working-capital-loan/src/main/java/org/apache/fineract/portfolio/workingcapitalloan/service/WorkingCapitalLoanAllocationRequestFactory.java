@@ -21,6 +21,7 @@ package org.apache.fineract.portfolio.workingcapitalloan.service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationRequest;
 import org.apache.fineract.portfolio.workingcapitalloan.data.WorkingCapitalLoanAllocationRequest.ChargeBalance;
@@ -45,11 +46,33 @@ public class WorkingCapitalLoanAllocationRequestFactory {
             @NonNull final WorkingCapitalLoanBalance balance, @NonNull final List<WorkingCapitalLoanCharge> charges,
             @NonNull final LocalDate transactionDate, @NonNull final BigDecimal amount,
             @NonNull final LoanTransactionType transactionType) {
-        final List<ChargeBalance> chargeBalances = charges.stream().map(
-                charge -> new ChargeBalance(charge.getId(), charge.getAmountOutstanding(), charge.getDueDate(), charge.isPenaltyCharge()))
+        return build(loan, balance, charges, transactionDate, amount, transactionType, Map.of());
+    }
+
+    /**
+     * As the method above, but the transaction can also pay the {@code additionalOutstanding} amount of each charge id.
+     */
+    @NonNull
+    public WorkingCapitalLoanAllocationRequest build(@NonNull final WorkingCapitalLoan loan,
+            @NonNull final WorkingCapitalLoanBalance balance, @NonNull final List<WorkingCapitalLoanCharge> charges,
+            @NonNull final LocalDate transactionDate, @NonNull final BigDecimal amount, @NonNull final LoanTransactionType transactionType,
+            @NonNull final Map<Long, BigDecimal> additionalOutstanding) {
+        final List<ChargeBalance> chargeBalances = charges.stream()
+                .map(charge -> new ChargeBalance(charge.getId(),
+                        charge.getAmountOutstanding().add(additionalOutstanding.getOrDefault(charge.getId(), BigDecimal.ZERO)),
+                        charge.getDueDate(), charge.isPenaltyCharge()))
                 .toList();
         return new WorkingCapitalLoanAllocationRequest(transactionDate, amount,
                 getAllocationRule(loan, transactionType).getAllocationTypes(), balance.getPrincipalOutstanding(), chargeBalances);
+    }
+
+    /** Builds a request for the given amounts, not for the full outstanding, in the order of the default rule. */
+    @NonNull
+    public WorkingCapitalLoanAllocationRequest buildByDefaultRule(@NonNull final WorkingCapitalLoan loan,
+            @NonNull final LocalDate transactionDate, @NonNull final BigDecimal amount, @NonNull final BigDecimal principal,
+            @NonNull final List<ChargeBalance> charges) {
+        return new WorkingCapitalLoanAllocationRequest(transactionDate, amount, getDefaultAllocationRule(loan).getAllocationTypes(),
+                principal, charges);
     }
 
     @NonNull

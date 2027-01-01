@@ -20,7 +20,9 @@ package org.apache.fineract.test.initializer.suite;
 
 import static org.apache.fineract.client.feign.util.FeignCalls.executeVoid;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +40,8 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
     public static final String EVERY_1_SECONDS = "0/1 * * * * ?";
     public static final String EVERY_60_SECONDS = "0 0/1 * * * ?";
 
+    private static final Duration JOB_IDLE_TIMEOUT = Duration.ofSeconds(30);
+
     private final FineractFeignClient fineractClient;
     private List<Long> deactivatedJobIds = List.of();
 
@@ -50,6 +54,9 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
     @Override
     public void initializeForSuite() throws InterruptedException {
         log.debug("=== JobSuiteInitializerStep.initializeForSuite() - START ===");
+        // The server starts its scheduler when it starts, and the server refuses a manual run of a job that is running.
+        // Thus stop the scheduler first, so no cron run is in progress at the time of the manual run.
+        executeVoid(() -> fineractClient.scheduler().handleCommandsScheduler(Map.of("command", "stop")));
         deactivateOtherJobs();
         enableAndExecuteEventJob();
         log.debug("=== JobSuiteInitializerStep.initializeForSuite() - COMPLETED successfully ===");
@@ -77,20 +84,16 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
         Long jobId = updateExternalEventJobFrequency(EVERY_1_SECONDS);
         log.debug("=== Updated cron expression to EVERY_1_SECONDS ===");
 
-        // CRITICAL: SchedulerGlobalInitializerStep stops the scheduler globally
-        // Solution: START the scheduler so the job runs every 1 second automatically
-        log.debug("Starting scheduler to enable automatic job execution every 1 second...");
-        executeVoid(() -> fineractClient.scheduler().handleCommandsScheduler("start", Map.of()));
-        log.debug("Scheduler started successfully");
+        waitUntilNotRunning(jobId);
+
+        // Count the runs before the manual run, so the loop below can see it finish
+        log.debug("Reading the job run count before the manual run...");
+        Long initialRunCount = getJobRunCount(jobId);
+        log.debug("Initial job run count: {}", initialRunCount);
 
         // Manually execute once immediately to publish any queued events from initialization
         log.debug("Manually executing '{}' job once to publish queued events...", SEND_ASYNCHRONOUS_EVENTS_JOB_NAME);
         executeVoid(() -> fineractClient.schedulerJob().executeJob(jobId, new JobExecuteRequest(), Map.of("command", "executeJob")));
-
-        // Poll job history to confirm it ran
-        log.debug("Polling job history to confirm initial execution...");
-        Long initialRunCount = getJobRunCount(jobId);
-        log.debug("Initial job run count: {}", initialRunCount);
 
         boolean jobRan = false;
         for (int i = 0; i < 30; i++) {
@@ -107,10 +110,23 @@ public class JobSuiteInitializerStep implements FineractSuiteInitializerStep {
             log.warn("WARNING: Job execution could not be confirmed via history polling");
         }
 
+        // SchedulerGlobalInitializerStep stops the scheduler globally, so start it here to run the job every 1 second.
+        // Start it only after the manual run has finished: startScheduler() saves the job row it read earlier, and if
+        // the run ends in between, that save sets currentlyRunning back to true and every cron run is vetoed.
+        log.debug("Starting scheduler to enable automatic job execution every 1 second...");
+        executeVoid(() -> fineractClient.scheduler().handleCommandsScheduler("start", Map.of()));
+        log.debug("Scheduler started successfully");
+
         // Wait for events to propagate to ActiveMQ
         log.debug("Waiting 1 second for event propagation to ActiveMQ...");
         Thread.sleep(1000);
         log.debug("Scheduler is now running - job will execute every 1 second automatically");
+    }
+
+    /** A cron run that started before the scheduler stopped can still be in progress. */
+    private void waitUntilNotRunning(Long jobId) {
+        await().atMost(JOB_IDLE_TIMEOUT).pollInterval(Duration.ofMillis(200)).until(
+                () -> !Boolean.TRUE.equals(ok(() -> fineractClient.schedulerJob().retrieveOneSchedulerJob(jobId)).getCurrentlyRunning()));
     }
 
     private Long getJobRunCount(Long jobId) {

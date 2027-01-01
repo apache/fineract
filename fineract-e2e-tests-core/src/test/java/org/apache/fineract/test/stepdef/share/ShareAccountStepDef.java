@@ -77,6 +77,20 @@ public class ShareAccountStepDef extends AbstractStepDef {
                 "activate"));
     }
 
+    @When("Admin undoes approval of the share account linked to the {string} EUR savings account")
+    public void undoApprovalShareAccount(String savingsAccountAlias) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, new PostAccountsTypeAccountIdRequest(),
+                "undoapproval"));
+    }
+
+    @When("Admin rejects the share account linked to the {string} EUR savings account on {string} date")
+    public void rejectShareAccount(String savingsAccountAlias, String date) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, new PostAccountsTypeAccountIdRequest(),
+                "reject"));
+    }
+
     @Then("Share account linked to the {string} EUR savings account has status {string}")
     public void verifyShareAccountStatus(String savingsAccountAlias, String expectedStatus) {
         Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
@@ -86,6 +100,8 @@ public class ShareAccountStepDef extends AbstractStepDef {
             case "Submitted and pending approval" -> assertThat(account.getStatus().getSubmittedAndPendingApproval()).isTrue();
             case "Approved" -> assertThat(account.getStatus().getApproved()).isTrue();
             case "Active" -> assertThat(account.getStatus().getActive()).isTrue();
+            case "Closed" -> assertThat(account.getStatus().getClosed()).isTrue();
+            case "Rejected" -> assertThat(account.getStatus().getRejected()).isTrue();
             default -> throw new IllegalArgumentException("Unexpected status: " + expectedStatus);
         }
     }
@@ -99,7 +115,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
         assertThat(account.getSummary().getTotalApprovedShares()).isEqualTo(expectedApprovedShares);
     }
 
-    private static String shareAccountKey(String savingsAccountAlias) {
+    static String shareAccountKey(String savingsAccountAlias) {
         return "SHARE_ACCOUNT_ID_" + savingsAccountAlias;
     }
 }

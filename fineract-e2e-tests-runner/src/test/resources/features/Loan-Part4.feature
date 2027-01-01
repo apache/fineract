@@ -3081,3 +3081,17 @@ Feature: Loan - Part4
     # --- close loan ---
     When Loan Pay-off is made on "15 January 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  Scenario: Verify that the interest free period is applied to a loan created with charges
+    When Admin sets the business date to "01 January 2024"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with charges and following data:
+      | LoanProduct                                           | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy       | charge calculation type   | charge amount |
+      | LP1_INTEREST_DECLINING_BALANCE_PERIOD_SAME_AS_PAYMENT | 01 January 2024   | 1000           | 12                     | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 1                    | PENALTIES_FEES_INTEREST_PRINCIPAL_ORDER | LOAN_INSTALLMENT_FEE_FLAT | 10            |
+    Then Loan Repayment schedule has 4 periods, with the following data for periods:
+      | Nr | Days | Date             | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
+      |    |      | 01 January 2024  |           | 1000.0          |               |          | 0.0  |           | 0.0    |      |            |      | 0.0         |
+      | 1  | 31   | 01 February 2024 |           | 744.0           | 256.0         | 0.0      | 10.0 | 0.0       | 266.0  | 0.0  | 0.0        | 0.0  | 266.0       |
+      | 2  | 29   | 01 March 2024    |           | 495.44          | 248.56        | 7.44     | 10.0 | 0.0       | 266.0  | 0.0  | 0.0        | 0.0  | 266.0       |
+      | 3  | 31   | 01 April 2024    |           | 244.39          | 251.05        | 4.95     | 10.0 | 0.0       | 266.0  | 0.0  | 0.0        | 0.0  | 266.0       |
+      | 4  | 30   | 01 May 2024      |           | 0.0             | 244.39        | 2.44     | 10.0 | 0.0       | 256.83 | 0.0  | 0.0        | 0.0  | 256.83      |

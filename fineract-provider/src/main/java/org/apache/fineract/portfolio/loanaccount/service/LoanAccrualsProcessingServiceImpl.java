@@ -298,6 +298,12 @@ public class LoanAccrualsProcessingServiceImpl implements LoanAccrualsProcessing
     }
 
     @Override
+    public void reprocessExistingAccruals(@NonNull final Loan loan, final boolean addEvent,
+            @NonNull final List<LoanTransaction> unsavedAccruals) {
+        loanAccrualReprocessingService.reprocessExistingAccruals(loan, addEvent, unsavedAccruals);
+    }
+
+    @Override
     public void addIncomePostingAndAccruals(Long loanId) throws LoanNotFoundException {
         loanIncomePostingService.addIncomePostingAndAccruals(loanId);
     }

@@ -69,6 +69,10 @@ import org.mockito.stubbing.Answer;
  */
 class AuditReadPlatformServiceImplRetrieveAuditEntriesTest {
 
+    private static final String MAKER_SCOPE_JOIN = """
+
+            join m_office mo
+            on mo.id = mk.office_id and mo.hierarchy like ?""";
     private static final String SCOPE_JOIN = """
 
             join m_office o2
@@ -239,9 +243,9 @@ class AuditReadPlatformServiceImplRetrieveAuditEntriesTest {
 
         service.retrieveAllEntriesToBeChecked(new MakerCheckerRequest(), false);
 
-        // the office scope comes first, as in the native query
-        assertTrue(executedSql.get(0).contains(SCOPE_JOIN + CHECKER_PERMISSION_JOINS + "\nwhere aud.status = ?"), executedSql.get(0));
-        assertEquals(List.of(true, ".1.%", 7L, 2), lastBoundParameters(4));
+        // a waiting request has no office of its own, so the office of its maker counts
+        assertTrue(executedSql.get(0).contains(MAKER_SCOPE_JOIN + CHECKER_PERMISSION_JOINS + "\nwhere aud.status = ?"), executedSql.get(0));
+        assertEquals(List.of(".1.%", 7L, 2), lastBoundParameters(3));
     }
 
     @Test

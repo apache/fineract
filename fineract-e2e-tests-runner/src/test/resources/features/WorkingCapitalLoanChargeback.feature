@@ -255,7 +255,7 @@ Feature: Working Capital Loan Chargeback
     Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
 
   @TestRailId:C132212
-  Scenario: Verify working capital loan chargeback - UC10: a loan of a RULE_BASED product copies the rule and the chargeback is rejected until rule based allocation is supported
+  Scenario: Verify working capital loan chargeback - UC10: a loan of a RULE_BASED product copies the rule and the chargeback of a repayment that paid principal only is principal
     When Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
     Then The created Working Capital loan product has chargeback credit allocation strategy "RULE_BASED" with order "PENALTY,FEE,PRINCIPAL"
     When Admin sets the business date to "01 January 2026"
@@ -266,15 +266,15 @@ Feature: Working Capital Loan Chargeback
     When Admin sets the business date to "02 January 2026"
     And Customer makes repayment on "02 January 2026" with 1000.0 transaction amount on Working Capital loan
     When Admin sets the business date to "03 January 2026"
-    Then Initiating a chargeback with 400.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan results an error with the following data:
-      | HTTP response code | Error message                                                                                                       |
-      | 403                | Chargeback is not supported yet on a working capital loan whose chargeback credit allocation strategy is RULE_BASED |
-    And Working Capital loan balance payload contains the following fields:
+    And Customer makes chargeback with 400.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan balance payload contains the following fields:
       | field                | value  |
-      | principalChargedBack | 0.0    |
-      | principalOutstanding | 8000.0 |
+      | principalChargedBack | 400.0  |
+      | feeChargedBack       | 0.0    |
+      | penaltyChargedBack   | 0.0    |
+      | principalOutstanding | 8400.0 |
     # Closing the loan
-    When Customer makes repayment on "03 January 2026" with 8000.0 transaction amount on Working Capital loan
+    When Customer makes repayment on "03 January 2026" with 8400.0 transaction amount on Working Capital loan
     Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
 
   @TestRailId:C132213
@@ -1233,6 +1233,7 @@ Feature: Working Capital Loan Chargeback
       | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount | breach |
       | 1            | 2026-01-01 | 2026-01-30 | 1000.0           | 0.0               | false  |
 
+  @TestRailId:C132393
   Scenario Outline: Verify working capital loan chargeback - UC38: a chargeback after the maturity date starts new delinquency and breach periods - <case>
     When Admin sets the business date to "01 January 2026"
     And Admin creates WC Delinquency Bucket With Values:
@@ -1290,6 +1291,7 @@ Feature: Working Capital Loan Chargeback
       | both settings on       | true        | true   | 5000.0             | 5000.0        |
       | both settings off      | false       | false  | 1000.0             | 1000.0        |
 
+  @TestRailId:C132394
   Scenario: Verify working capital loan chargeback - UC39: a chargeback after the maturity date is on its own date in the amortization schedule
     When Admin sets the business date to "01 January 2026"
     And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
@@ -1327,3 +1329,415 @@ Feature: Working Capital Loan Chargeback
       | 1000.0         | 0.0              |
     When Admin retrieves the projected amortization schedule
     Then The retrieved amortization schedule has exactly 2 payment rows
+
+  @TestRailId:C132395
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC40: a RULE_BASED chargeback makes the fee due again on its original charge without a new accrual
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 1000     |
+    When Admin sets the business date to "02 January 2026"
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    And Customer makes repayment on "02 January 2026" with 60.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "03 January 2026" with 50.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 60.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital Loan has transactions:
+      | transactionDate | type                      | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement              | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 01 January 2026 | Discount Fee              | 1000.0            | 1000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment                 | 60.0              | 50.0             | 10.0              | 0.0                   | false    |
+      | 02 January 2026 | Discount Fee Amortization | 9.61              |                  |                   |                       | false    |
+      | 02 January 2026 | Accrual                   | 10.0              | 0.0              | 10.0              | 0.0                   | false    |
+      | 03 January 2026 | Repayment                 | 50.0              | 50.0             | 0.0               | 0.0                   | false    |
+      | 03 January 2026 | Discount Fee Amortization | 9.57              |                  |                   |                       | false    |
+      | 04 January 2026 | Chargeback                | 60.0              | 50.0             | 10.0              | 0.0                   | false    |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 10.0                | 10.0               | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 50.0   |
+      | feeChargedBack       | 10.0   |
+      | penaltyChargedBack   | 0.0    |
+      | principalOutstanding | 9950.0 |
+      | feeOutstanding       | 10.0   |
+    And Working Capital Loan Transactions tab has a "CHARGEBACK" transaction with date "04 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | ASSET     | 112601       | Loans Receivable          | 50.0  |        |
+      | ASSET     | 112603       | Interest/Fee Receivable   | 10.0  |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 60.0   |
+    And a Working Capital Loan Balance Changed business event is raised with charges:
+      | amount | amountChargedBack |
+      | 10.0   | 10.0              |
+    # --- The next repayment ---
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "05 January 2026" with 50.0 transaction amount on Working Capital loan
+    Then Working Capital Loan Transactions tab has a "REPAYMENT" transaction with date "05 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 145023       | Suspense/Clearing account | 50.0  |        |
+      | ASSET     | 112601       | Loans Receivable          |       | 40.0   |
+      | ASSET     | 112603       | Interest/Fee Receivable   |       | 10.0   |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 20.0        | 10.0                | 0.0                | true | 02 January 2026 |
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    Then Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 17.26          | 982.74           |
+    When Admin retrieves the projected amortization schedule
+    Then The retrieved amortization schedule has payments with the following details for the listed payment numbers:
+      | paymentNo | date       | actualPaymentAmount | actualAmortizationAmount | chargebackAmount | chargebackAmortizationAmount |
+      | 1         | 2026-01-02 | 50.00               | 9.61                     | 0.00             | 0.00                         |
+      | 2         | 2026-01-03 | 50.00               | 9.57                     | 0.00             | 0.00                         |
+      | 3         | 2026-01-04 | 0.00                | 0.00                     | 50.00            | -9.57                        |
+      | 4         | 2026-01-05 | 40.00               | 7.65                     | 0.00             | 0.00                         |
+    # Closing the loan
+    When Customer makes repayment on "06 January 2026" with 9910.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 1000.0         | 0.0              |
+
+  @TestRailId:C132396
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC41: a PRINCIPAL_ONLY chargeback of a repayment that paid a fee does not change the fee
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "PRINCIPAL_ONLY"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 1000     |
+    When Admin sets the business date to "02 January 2026"
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    And Customer makes repayment on "02 January 2026" with 60.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "03 January 2026" with 50.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 60.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital Loan has transactions:
+      | transactionDate | type                      | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement              | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 01 January 2026 | Discount Fee              | 1000.0            | 1000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment                 | 60.0              | 50.0             | 10.0              | 0.0                   | false    |
+      | 02 January 2026 | Discount Fee Amortization | 9.61              |                  |                   |                       | false    |
+      | 02 January 2026 | Accrual                   | 10.0              | 0.0              | 10.0              | 0.0                   | false    |
+      | 03 January 2026 | Repayment                 | 50.0              | 50.0             | 0.0               | 0.0                   | false    |
+      | 03 January 2026 | Discount Fee Amortization | 9.57              |                  |                   |                       | false    |
+      | 04 January 2026 | Chargeback                | 60.0              | 60.0             | 0.0               | 0.0                   | false    |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 0.0                 | 0.0                | true | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 60.0   |
+      | feeChargedBack       | 0.0    |
+      | penaltyChargedBack   | 0.0    |
+      | principalOutstanding | 9960.0 |
+      | feeOutstanding       | 0.0    |
+    And Working Capital Loan Transactions tab has a "CHARGEBACK" transaction with date "04 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | ASSET     | 112601       | Loans Receivable          | 60.0  |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 60.0   |
+    And a Working Capital Loan Balance Changed business event is raised with charges:
+      | amount | amountChargedBack |
+      | 10.0   | 0.0               |
+    # --- The next repayment ---
+    When Admin sets the business date to "05 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "05 January 2026" with 50.0 transaction amount on Working Capital loan
+    Then Working Capital Loan Transactions tab has a "REPAYMENT" transaction with date "05 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | LIABILITY | 145023       | Suspense/Clearing account | 50.0  |        |
+      | ASSET     | 112601       | Loans Receivable          |       | 50.0   |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 0.0                 | 0.0                | true | 02 January 2026 |
+    When Admin sets the business date to "06 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    Then Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 17.26          | 982.74           |
+    When Admin retrieves the projected amortization schedule
+    Then The retrieved amortization schedule has payments with the following details for the listed payment numbers:
+      | paymentNo | date       | actualPaymentAmount | actualAmortizationAmount | chargebackAmount | chargebackAmortizationAmount |
+      | 1         | 2026-01-02 | 50.00               | 9.61                     | 0.00             | 0.00                         |
+      | 2         | 2026-01-03 | 50.00               | 9.57                     | 0.00             | 0.00                         |
+      | 3         | 2026-01-04 | 0.00                | 0.00                     | 60.00            | -11.49                       |
+      | 4         | 2026-01-05 | 50.00               | 9.57                     | 0.00             | 0.00                         |
+    # Closing the loan
+    When Customer makes repayment on "06 January 2026" with 9910.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Working capital loan account has the correct data:
+      | realizedIncome | unrealizedIncome |
+      | 1000.0         | 0.0              |
+
+  @TestRailId:C132397
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC42: partial RULE_BASED chargebacks take only what is left and an undo splits the later chargeback again
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_PENALTY" specified due date charge to working capital loan with "02 January 2026" due date and 5.0 transaction amount
+    And Customer makes repayment on "02 January 2026" with 100.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes chargeback with 3.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    When Admin sets the business date to "04 January 2026"
+    And Customer makes chargeback with 9.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    When Admin sets the business date to "05 January 2026"
+    And Customer makes chargeback with 88.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital Loan has transactions:
+      | transactionDate | type         | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment    | 100.0             | 85.0             | 10.0              | 5.0                   | false    |
+      | 02 January 2026 | Accrual      | 10.0              | 0.0              | 10.0              | 0.0                   | false    |
+      | 02 January 2026 | Accrual      | 5.0               | 0.0              | 0.0               | 5.0                   | false    |
+      | 03 January 2026 | Chargeback   | 3.0               | 0.0              | 0.0               | 3.0                   | false    |
+      | 04 January 2026 | Chargeback   | 9.0               | 0.0              | 7.0               | 2.0                   | false    |
+      | 05 January 2026 | Chargeback   | 88.0              | 85.0             | 3.0               | 0.0                   | false    |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name                  | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee     | 10.0   | 10.0        | 10.0                | 10.0               | false | 02 January 2026 |
+      | Working Capital Loan Penalty | 5.0    | 5.0         | 5.0                 | 5.0                | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalOutstanding | 9000.0 |
+      | feeOutstanding       | 10.0   |
+      | penaltyOutstanding   | 5.0    |
+    And a Working Capital Loan Balance Changed business event is raised with transaction type totals:
+      | totalChargeback | principalChargedBack | feeChargedBack | penaltyChargedBack |
+      | 100.0           | 85.0                 | 10.0           | 5.0                |
+    # --- Undo of the second chargeback ---
+    When Customer undo "1"th "CHARGEBACK" transaction made on "04 January 2026" on Working Capital loan
+    Then Working Capital Loan has transactions:
+      | transactionDate | type         | transactionAmount | principalPortion | feeChargesPortion | penaltyChargesPortion | reversed |
+      | 01 January 2026 | Disbursement | 9000.0            | 9000.0           | 0.0               | 0.0                   | false    |
+      | 02 January 2026 | Repayment    | 100.0             | 85.0             | 10.0              | 5.0                   | false    |
+      | 02 January 2026 | Accrual      | 10.0              | 0.0              | 10.0              | 0.0                   | false    |
+      | 02 January 2026 | Accrual      | 5.0               | 0.0              | 0.0               | 5.0                   | false    |
+      | 03 January 2026 | Chargeback   | 3.0               | 0.0              | 0.0               | 3.0                   | false    |
+      | 04 January 2026 | Chargeback   | 9.0               | 0.0              | 7.0               | 2.0                   | true     |
+      | 05 January 2026 | Chargeback   | 88.0              | 76.0             | 10.0              | 2.0                   | false    |
+    And Working Capital Loan has charges with the following data:
+      | Charge Name                  | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee     | 10.0   | 10.0        | 10.0                | 10.0               | false | 02 January 2026 |
+      | Working Capital Loan Penalty | 5.0    | 5.0         | 5.0                 | 5.0                | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalOutstanding | 8991.0 |
+      | feeOutstanding       | 10.0   |
+      | penaltyOutstanding   | 5.0    |
+    # Closing the loan
+    When Customer makes repayment on "05 January 2026" with 9006.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132398
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC43: a RULE_BASED chargeback on a charged-off loan debits the charge-off income of the fee and the penalty
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_PENALTY" specified due date charge to working capital loan with "02 January 2026" due date and 5.0 transaction amount
+    And Customer makes repayment on "02 January 2026" with 100.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin charges off the Working Capital loan on "03 January 2026"
+    When Admin sets the business date to "04 January 2026"
+    And Customer makes chargeback with 100.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital Loan Transactions tab has a "CHARGEBACK" transaction with date "04 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | EXPENSE   | 744007       | Credit Loss/Bad Debt      | 85.0  |        |
+      | INCOME    | 404008       | Fee Charge Off            | 10.0  |        |
+      | INCOME    | 404008       | Fee Charge Off            | 5.0   |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 100.0  |
+    When Customer undo "1"th "CHARGEBACK" transaction made on "04 January 2026" on Working Capital loan
+    Then Working Capital Loan Transactions tab has a reversed "CHARGEBACK" transaction with date "04 January 2026" which has the following Journal entries:
+      | Type      | Account code | Account name              | Debit | Credit |
+      | EXPENSE   | 744007       | Credit Loss/Bad Debt      | 85.0  |        |
+      | INCOME    | 404008       | Fee Charge Off            | 10.0  |        |
+      | INCOME    | 404008       | Fee Charge Off            | 5.0   |        |
+      | LIABILITY | 145023       | Suspense/Clearing account |       | 100.0  |
+      | EXPENSE   | 744007       | Credit Loss/Bad Debt      |       | 85.0   |
+      | INCOME    | 404008       | Fee Charge Off            |       | 10.0   |
+      | INCOME    | 404008       | Fee Charge Off            |       | 5.0    |
+      | LIABILITY | 145023       | Suspense/Clearing account | 100.0 |        |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value |
+      | principalChargedBack | 0.0   |
+      | feeChargedBack       | 0.0   |
+      | penaltyChargedBack   | 0.0   |
+      | feeOutstanding       | 0.0   |
+      | penaltyOutstanding   | 0.0   |
+
+  @TestRailId:C132399
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC44: the minimum payment caps keep the charged-back fee near the end of the loan
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates WC Delinquency Bucket With Values:
+      | frequency | frequencyType | minimumPayment | minimumPaymentType |
+      | 30        | DAYS          | 1000           | FLAT               |
+    And Admin creates a new Working Capital Breach Configuration:
+      | breachFrequency | breachFrequencyType | breachAmountCalculationType | breachAmount |
+      | 30              | DAYS                | FLAT                        | 1000         |
+    And Admin creates a Working Capital Loan Product with the created delinquency bucket and breach and chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 100             | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    # --- Repayment ---
+    And Customer makes repayment on "02 January 2026" with 110.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 110.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan balance payload contains the following fields:
+      | field                | value |
+      | principalChargedBack | 100.0 |
+      | feeChargedBack       | 10.0  |
+      | principalOutstanding | 100.0 |
+      | feeOutstanding       | 10.0  |
+    And Working Capital loan delinquency range schedule has the following data:
+      | periodNumber | fromDate   | toDate     | expectedAmount | paidAmount | outstandingAmount |
+      | 1            | 2026-01-01 | 2026-01-02 | 110.0          | 110.0      | 0.0               |
+      | 2            | 2026-01-03 | 2026-02-01 | 110.0          | 0.0        | 110.0             |
+    And Working Capital loan breach schedule has the following data:
+      | periodNumber | fromDate   | toDate     | minPaymentAmount | outstandingAmount |
+      | 1            | 2026-01-01 | 2026-01-02 | 110.0            | 0.0               |
+      | 2            | 2026-01-03 | 2026-02-01 | 110.0            | 110.0             |
+    # Closing the loan
+    When Customer makes repayment on "03 January 2026" with 110.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132400
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC45: an overpayment pays the charged-back fee and principal back at once
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    # --- Repayment ---
+    And Customer makes repayment on "02 January 2026" with 9110.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 50.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital loan status will be "OVERPAID"
+    And Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 0.0                 | 0.0                | true | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value |
+      | principalChargedBack | 0.0   |
+      | feeChargedBack       | 0.0   |
+      | principalOutstanding | 0.0   |
+      | feeOutstanding       | 0.0   |
+      | overpaymentAmount    | 50.0  |
+
+  @TestRailId:C132401
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC46: a backdated repayment changes the split of the chargeback on replay
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Customer makes repayment on "03 January 2026" with 60.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "04 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 60.0 transaction amount on the "1"th "REPAYMENT" transaction made on "03 January 2026" on Working Capital loan
+    Then Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 10.0                | 10.0               | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 50.0   |
+      | feeChargedBack       | 10.0   |
+      | principalOutstanding | 9000.0 |
+      | feeOutstanding       | 10.0   |
+    # --- Backdated repayment ---
+    When Customer makes repayment on "02 January 2026" with 5.0 transaction amount on Working Capital loan
+    Then Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 5.0                 | 5.0                | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalChargedBack | 55.0   |
+      | feeChargedBack       | 5.0    |
+      | principalOutstanding | 9000.0 |
+      | feeOutstanding       | 5.0    |
+    # Closing the loan
+    When Customer makes repayment on "04 January 2026" with 9005.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132402
+  @SerialChargeAccrualConfig
+  Scenario: Verify working capital loan chargeback - UC47: a waiver of a charged-back fee removes the amount that is due again
+    When Global config "charge-accrual-date" value set to "due-date"
+    And Admin creates a Working Capital Loan Product with chargeback credit allocation strategy "RULE_BASED" and order "PENALTY,FEE,PRINCIPAL"
+    And Admin sets the business date to "01 January 2026"
+    And Admin creates a client with random data and creates-approves-disburses a working capital loan with the following data:
+      | LoanProduct     | submittedOnDate | expectedDisbursementDate | principalAmount | totalPayment | periodPaymentRate | discount |
+      | WCLP_CHARGEBACK | 01 January 2026 | 01 January 2026          | 9000            | 100000       | 18                | 0        |
+    When Admin sets the business date to "02 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    And Admin adds "WORKING_CAPITAL_SPECIFIED_DUE_DATE_FEE" specified due date charge to working capital loan with "02 January 2026" due date and 10.0 transaction amount
+    And Customer makes repayment on "02 January 2026" with 60.0 transaction amount on Working Capital loan
+    When Admin sets the business date to "03 January 2026"
+    And Admin runs inline COB job for Working Capital Loan by loanId
+    # --- Chargeback ---
+    And Customer makes chargeback with 60.0 transaction amount on the "1"th "REPAYMENT" transaction made on "02 January 2026" on Working Capital loan
+    Then Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 10.0                | 10.0               | false | 02 January 2026 |
+    # --- Charge waiver ---
+    When Admin waives the last added charge on working capital loan
+    Then Working Capital Loan has charges with the following data:
+      | Charge Name              | Amount | Amount Paid | Amount Charged Back | Amount Outstanding | Paid  | Due Date        |
+      | Working Capital Loan Fee | 10.0   | 10.0        | 10.0                | 0.0                | false | 02 January 2026 |
+    And Working Capital loan balance payload contains the following fields:
+      | field                | value  |
+      | principalOutstanding | 9000.0 |
+      | feeOutstanding       | 0.0    |
+    # Closing the loan
+    When Customer makes repayment on "03 January 2026" with 9000.0 transaction amount on Working Capital loan
+    Then Working Capital loan status will be "CLOSED_OBLIGATIONS_MET"

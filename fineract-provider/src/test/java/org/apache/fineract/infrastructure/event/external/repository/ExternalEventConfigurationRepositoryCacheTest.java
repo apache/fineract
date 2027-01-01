@@ -44,7 +44,7 @@ class ExternalEventConfigurationRepositoryCacheTest {
         Cacheable cacheable = method.getAnnotation(Cacheable.class);
 
         assertThat(cacheable.key()).isEqualTo(
-                "T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier().concat(#externalEventType)");
+                "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), #externalEventType}");
     }
 
     @Test

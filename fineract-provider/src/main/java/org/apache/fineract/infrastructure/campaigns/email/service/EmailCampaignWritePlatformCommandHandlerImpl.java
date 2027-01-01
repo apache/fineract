@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.email.ScheduledEmailConstants;
 import org.apache.fineract.infrastructure.campaigns.email.data.EmailCampaignValidator;
 import org.apache.fineract.infrastructure.campaigns.email.data.PreviewCampaignMessage;
@@ -128,6 +129,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         }
 
         EmailCampaign emailCampaign = newCampaign(currentUser, businessRule, report, command);
+        validateReportPermissions(currentUser, emailCampaign);
         if (stretchyReportParams != null) {
             emailCampaign.setStretchyReportParamMap(new Gson().toJson(stretchyReportParams));
         }
@@ -144,7 +146,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
     @Override
     public CommandProcessingResult update(final Long resourceId, final JsonCommand command) {
         try {
-            this.context.authenticatedUser();
+            final AppUser currentUser = this.context.authenticatedUser();
             this.emailCampaignValidator.validateForUpdate(command.json());
             final EmailCampaign emailCampaign = this.emailCampaignRepository.findById(resourceId)
                     .orElseThrow(() -> new EmailCampaignNotFound(resourceId));
@@ -159,6 +161,11 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
                 final Report reportId = this.reportRepository.findById(newValue).orElseThrow(() -> new ReportNotFoundException(newValue));
                 emailCampaign.setBusinessRuleId(reportId);
 
+            }
+
+            if (changes.containsKey(EmailCampaignValidator.businessRuleId) || changes.containsKey(EmailCampaignValidator.paramValue)
+                    || changes.containsKey(EmailCampaignValidator.emailMessage)) {
+                validateReportPermissions(currentUser, emailCampaign);
             }
 
             if (!changes.isEmpty()) {
@@ -290,6 +297,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate activationDate = command.localDateValueOfParameterNamed("activationDate");
 
+        emailCampaign.requireNotActive(activationDate, fmt);
+        emailCampaignValidator.validateActivationDates(emailCampaign.getSubmittedOnDate(), activationDate);
         emailCampaign.activate(currentUser, fmt, activationDate);
 
         this.emailCampaignRepository.saveAndFlush(emailCampaign);
@@ -338,6 +347,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate closureDate = command.localDateValueOfParameterNamed("closureDate");
 
+        emailCampaign.requireNotClosed();
+        emailCampaignValidator.validateClosureDate(closureDate);
         emailCampaign.close(currentUser, fmt, closureDate);
 
         this.emailCampaignRepository.saveAndFlush(emailCampaign);
@@ -438,6 +449,8 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         final Locale locale = command.extractLocale();
         final DateTimeFormatter fmt = DateTimeFormatter.ofPattern(command.dateFormat()).withLocale(locale);
         final LocalDate reactivationDate = command.localDateValueOfParameterNamed("activationDate");
+        emailCampaign.requireClosedForReactivation();
+        emailCampaignValidator.validateReactivationDates(emailCampaign.getSubmittedOnDate(), reactivationDate);
         emailCampaign.reactivate(currentUser, fmt, reactivationDate);
         if (emailCampaign.isSchedule()) {
             // if recurrence start date is in the past, calculate next trigger date, otherwise use recurrence start date
@@ -469,7 +482,7 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
     private void handleDataIntegrityIssues(@SuppressWarnings("unused") final JsonCommand command, final Throwable realCause,
             final NonTransientDataAccessException dve) {
         throw ErrorHandler.getMappable(dve, "error.msg.email.campaign.unknown.data.integrity.issue",
-                "Unknown data integrity issue with resource: " + realCause.getMessage());
+                "Unknown data integrity issue with resource.");
     }
 
     private static EmailCampaign newCampaign(final AppUser submittedBy, final Report businessRuleId, final Report stretchyReport,
@@ -567,6 +580,37 @@ public class EmailCampaignWritePlatformCommandHandlerImpl implements EmailCampai
         }
 
         return actualChanges;
+    }
+
+    /**
+     * Whoever decides what a campaign sends must be allowed to run its reports. The report that selects the recipients
+     * is the one named in the parameters, which need not be the selected one, so both are checked, and so is the report
+     * that is attached to the emails.
+     */
+    private static void validateReportPermissions(final AppUser user, final EmailCampaign campaign) {
+        validateReportPermission(user, campaign.getBusinessRuleId());
+        validateReportPermission(user, reportNameOf(campaign.getParamValue()));
+        validateReportPermission(user, campaign.getStretchyReport());
+    }
+
+    private static void validateReportPermission(final AppUser user, final Report report) {
+        if (report != null) {
+            validateReportPermission(user, report.getReportName());
+        }
+    }
+
+    private static String reportNameOf(final String paramValue) {
+        if (StringUtils.isBlank(paramValue)) {
+            return null;
+        }
+        try {
+            final Map<String, String> params = new ObjectMapper().readValue(paramValue, new TypeReference<HashMap<String, String>>() {});
+            return params == null ? null : params.get("reportName");
+        } catch (final JacksonException e) {
+            // the campaign reads its parameters in the same way, so it cannot run a report with these either
+            log.debug("Campaign parameters name no report", e);
+            return null;
+        }
     }
 
     private static void validateReportPermission(final AppUser user, final String reportName) {

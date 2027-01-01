@@ -28,6 +28,7 @@ import org.mapstruct.Mapping;
 public interface PaymentTypeCreateRequestMapper {
 
     @Mapping(ignore = true, target = "id")
+    @Mapping(target = "position", defaultValue = "0L")
     @Mapping(target = "isSystemDefined", expression = "java(Boolean.TRUE.equals(source.getIsSystemDefined()))")
     PaymentType map(PaymentTypeCreateRequest source);
 }

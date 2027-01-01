@@ -27,7 +27,7 @@ public class ConfigProperties {
         public static final Integer PORT = Integer.parseInt(getValueFromEnvOrDefault("BACKEND_PORT", "8443"));
         public static final String USERNAME = getValueFromEnvOrDefault("BACKEND_USERNAME", "mifos");
         public static final String PASSWORD = getValueFromEnvOrDefault("BACKEND_PASSWORD", "password");
-        public static final String TENANT = getValueFromEnvOrDefault("BACKEND_TENANT", "default");
+        public static final String TENANT = TestTenants.reserve(getValueFromEnvOrDefault("BACKEND_TENANT", "default"));
     }
 
     public static class ExternalServices {

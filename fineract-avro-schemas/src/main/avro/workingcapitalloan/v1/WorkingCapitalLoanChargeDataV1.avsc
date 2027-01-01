@@ -193,6 +193,15 @@
                     "type": "map"
                 }
             ]
+        },
+        {
+            "default": null,
+            "name": "amountChargedBack",
+            "doc": "The paid amount that chargebacks made due again. Included in amountOutstanding, not in amount.",
+            "type": [
+                "null",
+                "bigdecimal"
+            ]
         }
     ]
 }

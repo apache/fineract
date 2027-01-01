@@ -28,8 +28,30 @@ public interface WorkingCapitalLoanAccountingProcessor {
     void postJournalEntries(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn, WorkingCapitalLoanTransactionAllocation allocation,
             boolean isChargedOff);
 
-    void postJournalEntriesForChargeWaiver(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn, BigDecimal recognizedFeePortion,
-            BigDecimal recognizedPenaltyPortion, boolean isChargedOff);
+    /**
+     * Posts the entries of a charge waiver.
+     *
+     * @param unaccruedAmount
+     *            the part of the waived amount that has no accrual and gets none, because the waiver stops it
+     */
+    void postJournalEntriesForChargeWaiver(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn,
+            WorkingCapitalLoanTransactionAllocation allocation, BigDecimal unaccruedAmount, boolean isChargedOff);
+
+    /**
+     * {@link #restateJournalEntries}'s counterpart for a charge waiver. A replay can remove the charge-off before the
+     * waiver, and the entries of the waiver then go to other accounts.
+     */
+    void restateJournalEntriesForChargeWaiver(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn,
+            WorkingCapitalLoanTransactionAllocation allocation, BigDecimal unaccruedAmount, boolean isChargedOff);
+
+    /**
+     * Posts the entries for the part of an overpayment that pays a new charge: a debit to the overpayment liability and
+     * a credit to the fee and penalty receivables. The entries belong to the repayment that made the overpayment, but
+     * they have the current business date, because the overpayment pays the charge on that date. The entries that the
+     * repayment already has do not change.
+     */
+    void postJournalEntriesForChargesPaidByOverpayment(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction repayment,
+            BigDecimal feePortion, BigDecimal penaltyPortion);
 
     void postReversalJournalEntries(WorkingCapitalLoan loan, WorkingCapitalLoanTransaction txn);
 

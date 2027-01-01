@@ -182,7 +182,7 @@ Feature: Deferred charge read APIs and loan summary fields
     And Loan summary deferred charge totals are zero
 
   @TestRailId:C132353
-  Scenario: Verify deferred charge read APIs - UC8: EFFECTIVE_RATE deferred charge list works and the schedule is rejected
+  Scenario: Verify deferred charge read APIs - UC8: EFFECTIVE_RATE deferred charge list and schedule return projected amounts
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -197,7 +197,9 @@ Feature: Deferred charge read APIs and loan summary fields
     Then Deferred charges list contains the following data:
       | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
       | 10.0   | 0.0        | 0.0        | 10.0         | 0.0        | FULL_LOAN_TERM | EFFECTIVE_RATE  | FEE        |
-    And Fetching deferred charge amortization schedule fails with error containing "EFFECTIVE_RATE"
+    And Deferred charge schedule periods have the following projected and actual amounts:
+      | period | projected | actual |
+      | 1      | 10.0      | 0.0    |
 
   @TestRailId:C132354
   Scenario: Verify deferred charge read APIs - UC9: overpay on the same day as payoff keeps the contractual plan
@@ -300,15 +302,15 @@ Feature: Deferred charge read APIs and loan summary fields
     And Admin waives the added amortized charge
     Then Deferred charges list contains the following data:
       | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
-      | 10.0   | 10.0       | 0.0        | 0.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+      | 10.0   | 9.0        | 1.0        | 0.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
     When Admin sets the business date to "03 January 2026"
     And Admin runs inline COB job for Loan
     Then Deferred charges list contains the following data:
       | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
-      | 10.0   | 10.0       | 0.0        | 0.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
+      | 10.0   | 9.0        | 1.0        | 0.0          | 0.0        | NUMBER_OF_DAYS | FLAT            | FEE        |
     And Deferred charge schedule periods have the following projected and actual amounts:
       | period | projected | actual |
-      | 1      | 0.0       | 0.0    |
+      | 1      | 1.0       | 1.0    |
 
   @TestRailId:C132358
   Scenario: Verify deferred charge read APIs - UC13: charge adjustment after amortization reduces the remaining projected plan
@@ -484,7 +486,7 @@ Feature: Deferred charge read APIs and loan summary fields
     And Combined deferred charge schedule amounts equal the sum of the per-charge schedules
 
   @TestRailId:C132363
-  Scenario: Verify deferred charge read APIs - UC18: a three-period waive after full recognition clears every schedule row
+  Scenario: Verify deferred charge read APIs - UC18: a three-period waive after full recognition keeps booked actual amounts
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "SPECIFIED_DUE_DATE" charge time type and the following amortization configuration:
       | amortizationPeriodType | amortizationDays | amortizationCalculationType | amortizationIncomeType |
@@ -506,12 +508,12 @@ Feature: Deferred charge read APIs and loan summary fields
     And Admin runs inline COB job for Loan
     Then Deferred charges list contains the following data:
       | amount | adjustment | recognized | unrecognized | chargedOff | periodType     | calculationType | incomeType |
-      | 10.0   | 10.0       | 0.0        | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
+      | 10.0   | 0.0        | 10.0       | 0.0          | 0.0        | FULL_LOAN_TERM | FLAT            | FEE        |
     And Deferred charge schedule periods have the following projected and actual amounts:
       | period | projected | actual |
-      | 1      | 0.0       | 0.0    |
-      | 2      | 0.0       | 0.0    |
-      | 3      | 0.0       | 0.0    |
+      | 1      | 3.33      | 3.33   |
+      | 2      | 3.34      | 3.34   |
+      | 3      | 3.33      | 3.33   |
     And Deferred charge schedule actual amounts add up to the recognized amount
 
   @TestRailId:C132364
@@ -627,6 +629,7 @@ Feature: Deferred charge read APIs and loan summary fields
       | period | projected | actual |
       | 1      | 10.0      | 1.0    |
 
+  @TestRailId:C132469
   Scenario: Verify lengthening maturity keeps recognized income and spreads the remaining plan over the new periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -669,6 +672,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132470
   Scenario: Verify the deferred charge schedule after contract termination includes catch-up and the release
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -699,6 +703,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "04 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132471
   Scenario: Verify re-age that lengthens maturity keeps elapsed projected income and spreads the remainder over the new periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -754,6 +759,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132472
   Scenario: Verify re-age that shortens maturity keeps recognized income and spreads the remainder over the shorter periods
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -799,6 +805,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "05 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132473
   Scenario: Verify undo re-age restores the contractual periods and the remaining plan on the restored window
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -842,6 +849,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "06 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132474
   Scenario: Verify undo contract termination restores unrecognized income and the daily schedule
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -881,6 +889,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "06 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132475
   Scenario: Verify NUMBER_OF_DAYS projected plan stays on the stored window when maturity is extended
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -929,6 +938,7 @@ Feature: Deferred charge read APIs and loan summary fields
     When Loan Pay-off is made on "03 January 2026"
     Then Loan status will be "CLOSED_OBLIGATIONS_MET"
 
+  @TestRailId:C132476
   Scenario: Verify charge-off with accelerate maturity remaps the contractual plan onto the shortened installments
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:
@@ -958,6 +968,7 @@ Feature: Deferred charge read APIs and loan summary fields
     And Deferred charge schedule actual amounts add up to recognized plus charged off
     And Loan summary deferred charge totals match the deferred charges list
 
+  @TestRailId:C132477
   Scenario: Verify the deferred charge schedule keeps the remaining-window plan after income is fully recognized
     When Admin sets the business date to "01 January 2026"
     And Admin creates a loan fee with "DISBURSEMENT" charge time type and the following amortization configuration:

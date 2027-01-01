@@ -119,6 +119,12 @@ jobs:
           .github/scripts/assert-cucumber-ran.sh cucumber-war-smoke.log \
             "Check that SMOKE_FEATURE ($SMOKE_FEATURE) exists and still carries SMOKE_TAGS ($SMOKE_TAGS)."
 
+      - name: Summarize the tests
+        if: ${{ !cancelled() && hashFiles('.github/scripts/test-summary.py') != '' }}
+        env:
+          TEST_SUITE: WAR Smoke Test
+        run: .github/scripts/test-summary.py "$TEST_SUITE" '**/build/reports/cucumber/report.xml'
+
       - name: Archive test results
         if: ${{ failure() || inputs.upload_artifacts }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
