@@ -1121,11 +1121,12 @@ public class AdvancedPaymentScheduleTransactionProcessor extends AbstractLoanRep
         }
         Long toId = chargebackId;
         // if the original transaction is not in the ctx, then it means that it has not changed during reverse replay
+        final Predicate<LoanTransaction> matchesChargeback = tr -> tr.getLoanTransactionRelations().stream()
+                .anyMatch(this.hasMatchingToLoanTransaction(toId, CHARGEBACK))
+                || tr.getLoanTransactionRelations().stream().anyMatch(this.hasMatchingToLoanTransaction(chargebackTransaction, CHARGEBACK));
         Optional<LoanTransaction> fromTransaction = chargebackTransaction.getLoan().getLoanTransactions().stream()
-                .filter(tr -> tr.getLoanTransactionRelations().stream().anyMatch(this.hasMatchingToLoanTransaction(toId, CHARGEBACK))
-                        || tr.getLoanTransactionRelations().stream()
-                                .anyMatch(this.hasMatchingToLoanTransaction(chargebackTransaction, CHARGEBACK)))
-                .findFirst();
+                .filter(LoanTransaction::isNotReversed).filter(matchesChargeback).findFirst()
+                .or(() -> chargebackTransaction.getLoan().getLoanTransactions().stream().filter(matchesChargeback).findFirst());
         if (fromTransaction.isEmpty()) {
             throw new RuntimeException("Chargeback transaction must have an original transaction");
         }
