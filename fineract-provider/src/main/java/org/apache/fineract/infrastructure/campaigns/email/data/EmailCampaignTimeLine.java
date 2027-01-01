@@ -22,10 +22,12 @@ import java.time.LocalDate;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.apache.fineract.infrastructure.core.jersey.serializer.legacy.JsonLocalDateArrayFormat;
 
 @Data
 @NoArgsConstructor
 @Accessors(chain = true)
+@JsonLocalDateArrayFormat
 public class EmailCampaignTimeLine {
 
     private LocalDate submittedOnDate;

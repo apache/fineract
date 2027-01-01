@@ -20,6 +20,9 @@ package org.apache.fineract.infrastructure.campaigns.email.api;
 
 import com.google.gson.JsonElement;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
@@ -33,7 +36,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Collection;
-import java.util.HashSet;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.commands.domain.CommandWrapper;
@@ -45,11 +47,9 @@ import org.apache.fineract.infrastructure.campaigns.email.data.PreviewCampaignMe
 import org.apache.fineract.infrastructure.campaigns.email.service.EmailCampaignReadPlatformService;
 import org.apache.fineract.infrastructure.campaigns.email.service.EmailCampaignWritePlatformService;
 import org.apache.fineract.infrastructure.core.annotation.AlternativeOperationId;
-import org.apache.fineract.infrastructure.core.api.ApiRequestParameterHelper;
+import org.apache.fineract.infrastructure.core.annotation.PartialResponseParameters;
 import org.apache.fineract.infrastructure.core.api.JsonQuery;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
-import org.apache.fineract.infrastructure.core.serialization.ApiRequestJsonSerializationSettings;
-import org.apache.fineract.infrastructure.core.serialization.DefaultToApiJsonSerializer;
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.springframework.stereotype.Component;
@@ -65,48 +65,35 @@ import org.springframework.stereotype.Component;
 public class EmailCampaignApiResource {
 
     private static final String RESOURCE_NAME_FOR_PERMISSIONS = "EMAIL_CAMPAIGN";
-
     private final PlatformSecurityContext context;
-
-    private final DefaultToApiJsonSerializer<EmailBusinessRulesData> toApiJsonSerializer;
-
-    private final ApiRequestParameterHelper apiRequestParameterHelper;
-
     private final EmailCampaignReadPlatformService emailCampaignReadPlatformService;
     private final FromJsonHelper fromJsonHelper;
-
     private final PortfolioCommandSourceWritePlatformService commandsSourceWritePlatformService;
-    private final DefaultToApiJsonSerializer<EmailCampaignData> emailCampaignDataDefaultToApiJsonSerializer;
     private final EmailCampaignWritePlatformService emailCampaignWritePlatformService;
-
-    private final DefaultToApiJsonSerializer<PreviewCampaignMessage> previewCampaignMessageDefaultToApiJsonSerializer;
 
     @GET
     @Path("{resourceId}")
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Retrieve an email campaign", operationId = "retrieveOneEmailCampaign")
     @AlternativeOperationId("retrieveOneCampaign")
-    public String retrieveOneCampaign(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public EmailCampaignData retrieveOneCampaign(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        EmailCampaignData emailCampaignData = emailCampaignReadPlatformService.retrieveOne(resourceId);
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return emailCampaignDataDefaultToApiJsonSerializer.serialize(settings, emailCampaignData);
-
+        return emailCampaignReadPlatformService.retrieveOne(resourceId);
     }
 
     @GET
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "List all email campaigns", operationId = "retrieveAllEmailCampaigns")
     @AlternativeOperationId("retrieveAllCampaign")
-    public String retrieveAllCampaign(@Context final UriInfo uriInfo) {
-
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailCampaignData> retrieveAllCampaign(@Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        final Collection<EmailCampaignData> emailCampaignDataCollection = emailCampaignReadPlatformService.retrieveAllCampaign();
-
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return emailCampaignDataDefaultToApiJsonSerializer.serialize(settings, emailCampaignDataCollection);
+        return emailCampaignReadPlatformService.retrieveAllCampaign();
     }
 
     @POST
@@ -114,13 +101,11 @@ public class EmailCampaignApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Create an email campaign", operationId = "createEmailCampaign")
     @AlternativeOperationId("createCampaign")
-    public String createCampaign(final String apiRequestBodyAsJson, @Context final UriInfo uriInfo) {
-
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult createCampaign(final String apiRequestBodyAsJson, @Context final UriInfo uriInfo) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().createEmailCampaign().withJson(apiRequestBodyAsJson).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @PUT
@@ -129,15 +114,14 @@ public class EmailCampaignApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Update an email campaign", operationId = "updateEmailCampaign")
     @AlternativeOperationId("updateCampaign")
-    public String updateCampaign(@PathParam("resourceId") final Long campaignId, final String apiRequestBodyAsJson,
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult updateCampaign(@PathParam("resourceId") final Long campaignId, final String apiRequestBodyAsJson,
             @Context final UriInfo uriInfo) {
 
         final CommandWrapper commandRequest = new CommandWrapperBuilder().updateEmailCampaign(campaignId).withJson(apiRequestBodyAsJson)
                 .build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     @POST
@@ -146,8 +130,9 @@ public class EmailCampaignApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Activate, close, or reactivate an email campaign", operationId = "handleCommandsEmailCampaign")
     @AlternativeOperationId("activate")
-    public String activate(@PathParam("resourceId") final Long campaignId, @QueryParam("command") final String commandParam,
-            final String apiRequestBodyAsJson) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult activate(@PathParam("resourceId") final Long campaignId,
+            @QueryParam("command") final String commandParam, final String apiRequestBodyAsJson) {
         final CommandWrapperBuilder builder = new CommandWrapperBuilder().withJson(apiRequestBodyAsJson);
 
         CommandProcessingResult result = null;
@@ -162,7 +147,7 @@ public class EmailCampaignApiResource {
             commandRequest = builder.reactivateEmailCampaign(campaignId).build();
             result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
         }
-        return toApiJsonSerializer.serialize(result);
+        return result;
     }
 
     @POST
@@ -171,55 +156,48 @@ public class EmailCampaignApiResource {
     @Produces({ MediaType.APPLICATION_JSON })
     @Operation(summary = "Preview email campaign message", operationId = "previewEmailCampaign")
     @AlternativeOperationId("preview")
-    public String preview(final String apiRequestBodyAsJson, @Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public PreviewCampaignMessage preview(final String apiRequestBodyAsJson, @Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        PreviewCampaignMessage campaignMessage;
         final JsonElement parsedQuery = fromJsonHelper.parse(apiRequestBodyAsJson);
         final JsonQuery query = JsonQuery.from(apiRequestBodyAsJson, parsedQuery, fromJsonHelper);
-        campaignMessage = emailCampaignWritePlatformService.previewMessage(query);
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return previewCampaignMessageDefaultToApiJsonSerializer.serialize(settings, campaignMessage, new HashSet<>());
-
+        return emailCampaignWritePlatformService.previewMessage(query);
     }
 
     @GET
     @Path("template")
     @Operation(summary = "Retrieve email campaign template", operationId = "retrieveAllTemplatesEmailCampaign")
     @AlternativeOperationId("template_1")
-    public String template(@Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public Collection<EmailBusinessRulesData> template(@Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        final Collection<EmailBusinessRulesData> emailBusinessRulesDataCollection = emailCampaignReadPlatformService.retrieveAll();
-
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailBusinessRulesDataCollection);
+        return emailCampaignReadPlatformService.retrieveAll();
     }
 
     @GET
     @Path("template/{resourceId}")
     @Operation(summary = "Retrieve an email campaign template detail by ID", operationId = "retrieveOneTemplateEmailCampaign")
     @AlternativeOperationId("retrieveOneTemplate")
-    public String retrieveOneTemplate(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    @PartialResponseParameters({})
+    public EmailBusinessRulesData retrieveOneTemplate(@PathParam("resourceId") final Long resourceId, @Context final UriInfo uriInfo) {
         context.authenticatedUser().validateHasReadPermission(RESOURCE_NAME_FOR_PERMISSIONS);
 
-        final EmailBusinessRulesData emailBusinessRulesData = emailCampaignReadPlatformService.retrieveOneTemplate(resourceId);
-        final ApiRequestJsonSerializationSettings settings = apiRequestParameterHelper.process(uriInfo.getQueryParameters());
-        return toApiJsonSerializer.serialize(settings, emailBusinessRulesData);
-
+        return emailCampaignReadPlatformService.retrieveOneTemplate(resourceId);
     }
 
     @DELETE
     @Path("{resourceId}")
     @Operation(summary = "Delete an email campaign", operationId = "deleteEmailCampaign")
     @AlternativeOperationId("delete_2")
-    public String delete(@PathParam("resourceId") final Long resourceId) {
-
+    @ApiResponse(responseCode = "default", description = "default response", content = @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "string")))
+    public CommandProcessingResult delete(@PathParam("resourceId") final Long resourceId) {
         final CommandWrapper commandRequest = new CommandWrapperBuilder().deleteEmailCampaign(resourceId).build();
 
-        final CommandProcessingResult result = commandsSourceWritePlatformService.logCommandSource(commandRequest);
-
-        return toApiJsonSerializer.serialize(result);
+        return commandsSourceWritePlatformService.logCommandSource(commandRequest);
     }
 
     private boolean is(final String commandParam, final String commandValue) {
