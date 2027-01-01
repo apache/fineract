@@ -54,7 +54,8 @@ public class DepositAccountPreMatureCalculationPlatformServiceImpl implements De
     private final ConfigurationDomainService configurationDomainService;
     private final PaymentTypeReadService paymentTypeReadPlatformService;
 
-    @Transactional
+    // a preview: the calculation updates the loaded account, read-only keeps those changes from being stored
+    @Transactional(readOnly = true)
     @Override
     public DepositAccountData calculatePreMatureAmount(final Long accountId, final JsonQuery query,
             final DepositAccountType depositAccountType) {

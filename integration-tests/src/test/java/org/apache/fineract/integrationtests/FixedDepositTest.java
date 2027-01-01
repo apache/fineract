@@ -21,6 +21,8 @@ package org.apache.fineract.integrationtests;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -57,6 +59,7 @@ import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.api.GlobalConfigurationConstants;
 import org.apache.fineract.integrationtests.client.feign.FeignDepositTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignRawHttpHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositInterestCalculator;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.DepositTestData;
@@ -261,6 +264,67 @@ public class FixedDepositTest extends FeignDepositTestBase {
         journalEntryHelper.checkJournalEntryForAssetAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
         journalEntryHelper.checkJournalEntryForLiabilityAccount(liabilityAccount, CLOSED_ON_DATE, debit(liabilityAccount, maturityAmount));
         journalEntryHelper.checkExactJournalEntriesForAccount(assetAccount, CLOSED_ON_DATE, credit(assetAccount, maturityAmount));
+    }
+
+    @Test
+    public void testFixedDepositPrematureAmountPreviewDoesNotChangeTheAccount() {
+        DateTimeFormatter dateFormat = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
+        LocalDate openedOn = Utils.getLocalDateOfTenant().minusDays(40);
+        final String OPENED_ON_DATE = dateFormat.format(openedOn);
+        final String CLOSED_ON_DATE = dateFormat.format(Utils.getLocalDateOfTenant());
+
+        Long clientId = clientHelper.createClient();
+        Long productId = createFixedDepositProduct(dateFormat.format(openedOn.minusMonths(3)), dateFormat.format(openedOn.plusYears(10)),
+                NONE);
+        Long accountId = applyForFixedDepositApplication(clientId, productId, OPENED_ON_DATE, WHOLE_TERM);
+        fixedDepositHelper.approve(accountId, OPENED_ON_DATE);
+        fixedDepositHelper.activate(accountId, OPENED_ON_DATE);
+
+        GetFixedDepositAccountsAccountIdResponse before = fixedDepositHelper.getAccount(accountId);
+        Assertions.assertNotNull(before.getNominalAnnualInterestRate());
+        Assertions.assertTrue(before.getNominalAnnualInterestRate().signum() > 0, "The account must have a rate from the chart");
+
+        String accountBefore = FeignRawHttpHelper.get("/fixeddepositaccounts/" + accountId);
+
+        fixedDepositHelper.calculatePrematureAmount(accountId, CLOSED_ON_DATE);
+        fixedDepositHelper.calculatePrematureAmount(accountId, CLOSED_ON_DATE);
+
+        GetFixedDepositAccountsAccountIdResponse after = fixedDepositHelper.getAccount(accountId);
+        Assertions.assertAll(
+                () -> assertEquals(before.getNominalAnnualInterestRate(), after.getNominalAnnualInterestRate(),
+                        "A premature amount preview must not change the interest rate of the account"),
+                () -> assertEquals(accountBefore, FeignRawHttpHelper.get("/fixeddepositaccounts/" + accountId),
+                        "A premature amount preview must not change any detail of the account"));
+
+        // the rate stays the agreed one after a real premature closure too
+        fixedDepositHelper.prematureClose(accountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null);
+        DepositTestValidators.verifyFixedDepositAccountIsPrematureClosed(statusOf(accountId));
+        assertEquals(before.getNominalAnnualInterestRate(), fixedDepositHelper.getAccount(accountId).getNominalAnnualInterestRate());
+    }
+
+    @Test
+    public void testFixedDepositPrematureClosureWithPenaltyAboveTheRatePaysOutTheDepositOnly() {
+        DateTimeFormatter dateFormat = new DateTimeFormatterBuilder().appendPattern("dd MMMM yyyy").toFormatter(Locale.US);
+        LocalDate openedOn = Utils.getLocalDateOfTenant().minusDays(40);
+        final String OPENED_ON_DATE = dateFormat.format(openedOn);
+        final String CLOSED_ON_DATE = dateFormat.format(Utils.getLocalDateOfTenant());
+
+        Long clientId = clientHelper.createClient();
+        Long productId = createFixedDepositProduct(dateFormat.format(openedOn.minusMonths(3)), dateFormat.format(openedOn.plusYears(10)),
+                NONE);
+        Long accountId = fixedDepositHelper.submitApplication(DepositRequestBuilders
+                .fixedDepositAccount(clientId, productId, OPENED_ON_DATE, WHOLE_TERM).preClosurePenalInterest(BigDecimal.valueOf(50)))
+                .getSavingsId();
+        fixedDepositHelper.approve(accountId, OPENED_ON_DATE);
+        fixedDepositHelper.activate(accountId, OPENED_ON_DATE);
+        BigDecimal depositAmount = fixedDepositHelper.getSummary(accountId).getTotalDeposits();
+
+        fixedDepositHelper.prematureClose(accountId, CLOSED_ON_DATE, CLOSURE_TYPE_WITHDRAW_DEPOSIT, null);
+        DepositTestValidators.verifyFixedDepositAccountIsPrematureClosed(statusOf(accountId));
+        BigDecimal withdrawn = new Gson().fromJson(FeignRawHttpHelper.get("/fixeddepositaccounts/" + accountId), JsonObject.class)
+                .getAsJsonObject("summary").get("totalWithdrawals").getAsBigDecimal();
+        assertEquals(0, depositAmount.compareTo(withdrawn), "Expected " + depositAmount + " but was " + withdrawn);
+        assertEquals(0, BigDecimal.ZERO.compareTo(fixedDepositHelper.getSummary(accountId).getAccountBalance()));
     }
 
     @Test
