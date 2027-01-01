@@ -496,6 +496,115 @@ class SavingsAccountWritePlatformServiceJpaRepositoryImplTest {
         verify(savingAccountAssembler, never()).assembleFromInUserScope(anyLong(), anyBoolean());
     }
 
+    /**
+     * Undo is a user-initiated command, so the account's blocked sub-status is read before the transaction is taken
+     * back. See FINERACT-3428.
+     */
+    @Test
+    void undoTransaction_blockedAccount_isRefusedBeforeTheTransactionIsTakenBack() {
+        final SavingsAccount account = accountUnderUndo(false);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+
+        assertThatThrownBy(() -> service.undoTransaction(1L, 7L, false)).isInstanceOf(SavingsAccountBlockedException.class);
+
+        verify(account, never()).undoTransaction(anyLong());
+        verify(savingAccountRepositoryWrapper, never()).saveAndFlush(any());
+    }
+
+    /**
+     * An account transfer reversal is a side effect of an action already checked on the account that triggered it, so
+     * the block is not read again here - otherwise a blocked account could not be taken out of a transfer being undone
+     * elsewhere.
+     */
+    @Test
+    void undoTransaction_forAnAccountTransferReversal_doesNotReadTheBlock() {
+        final SavingsAccount account = accountUnderUndo(true);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+
+        // The block is read immediately before the transaction is taken back, so reaching undoTransaction is what
+        // shows it was skipped. What the rest of the path does is not this test's business.
+        catchThrowable(() -> service.undoTransaction(1L, 7L, true));
+
+        verify(account, never()).validateForBlockBeforeUndo(any());
+        verify(account).undoTransaction(7L);
+    }
+
+    /**
+     * Reversal is the other user-initiated way to take a transaction back, and is read against the block the same way.
+     */
+    @Test
+    void reverseTransaction_blockedAccount_isRefusedBeforeTheReversalIsHandled() {
+        final SavingsAccount account = accountUnderUndo(false);
+        doThrow(new SavingsAccountBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+        final JsonCommand command = mock(JsonCommand.class);
+
+        assertThatThrownBy(() -> service.reverseTransaction(1L, 7L, false, command)).isInstanceOf(SavingsAccountBlockedException.class);
+
+        verify(savingsAccountDomainService, never()).handleReversal(any(), any(), anyBoolean());
+    }
+
+    /**
+     * Inactivating a recurring fee reverses the payments made ahead of it, through the same undo path. That is a step
+     * of the inactivation command rather than an undo the user asked for, so the blocked sub-status is not read for
+     * each payment: otherwise a fee paid ahead could not be inactivated on a credit-blocked account, which worked
+     * before FINERACT-3428.
+     */
+    @Test
+    void inactivateCharge_overpaidFeeOnACreditBlockedAccount_takesThePaymentBackWithoutReadingTheBlock() {
+        final SavingsAccount account = accountUnderUndo(false);
+        doThrow(new SavingsAccountCreditsBlockedException(1L)).when(account).validateForBlockBeforeUndo(any());
+
+        final SavingsAccountTransaction payment = mock(SavingsAccountTransaction.class);
+        when(payment.getId()).thenReturn(7L);
+        when(payment.isPayCharge()).thenReturn(true);
+        when(payment.isNotReversed()).thenReturn(true);
+        when(account.getTransactions()).thenReturn(List.of(payment));
+
+        final SavingsAccountCharge charge = mock(SavingsAccountCharge.class);
+        when(charge.getId()).thenReturn(5L);
+        when(charge.isRecurringFee()).thenReturn(true);
+        // inactivateCharge takes the account id for the undo off the charge
+        when(charge.savingsAccount()).thenReturn(account);
+        when(account.getId()).thenReturn(1L);
+        when(charge.isChargeIsDue(any())).thenReturn(false);
+        when(charge.isChargeIsOverPaid(any())).thenReturn(true);
+        when(payment.isPaymentForCurrentCharge(charge)).thenReturn(true);
+        when(savingsAccountChargeRepository.findOneWithNotFoundDetection(5L, 1L)).thenReturn(charge);
+        // one round of the loop: after the payment is taken back the fee is no longer paid ahead
+        final SavingsAccountCharge settled = mock(SavingsAccountCharge.class);
+        when(settled.isChargeIsOverPaid(any())).thenReturn(false);
+        when(account.getUpdatedChargeDetails(charge)).thenReturn(settled);
+
+        // The block is read immediately before the payment is taken back, so reaching undoTransaction is what shows
+        // it was skipped. What the rest of the path does is not this test's business.
+        catchThrowable(() -> service.inactivateCharge(1L, 5L));
+
+        verify(account, never()).validateForBlockBeforeUndo(any());
+        verify(account).undoTransaction(7L);
+    }
+
+    /**
+     * An active account whose transaction 7 can be taken back: everything undoTransaction and reverseTransaction read
+     * before they reach the blocked sub-status, and no more.
+     */
+    private SavingsAccount accountUnderUndo(final boolean accountTransferReversal) {
+        setupTenantContext(LocalDate.of(2024, 2, 2));
+
+        final SavingsAccount account = mock(SavingsAccount.class);
+        when(account.allowModify()).thenReturn(true);
+        when(account.isNotActive()).thenReturn(false);
+        if (accountTransferReversal) {
+            when(savingAccountAssembler.assembleFrom(1L, false)).thenReturn(account);
+        } else {
+            when(savingAccountAssembler.assembleFromInUserScope(1L, false)).thenReturn(account);
+        }
+
+        final SavingsAccountTransaction transaction = mock(SavingsAccountTransaction.class);
+        when(transaction.isCreditType()).thenReturn(true);
+        when(savingsAccountTransactionRepository.findOneByIdAndSavingsAccountId(7L, 1L)).thenReturn(transaction);
+        return account;
+    }
+
     @Test
     void activate_shouldRejectUserOutsideAccountOfficeHierarchy() {
         Long savingsId = 1L;
