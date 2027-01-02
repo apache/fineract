@@ -259,13 +259,14 @@ public class ChartOfAccountsImportHandler implements ImportHandler {
         // readAsString(JournalEntryConstants.GL_ACCOUNT_ID_DEBIT_COL, row);
 
         if (accountToBeDebitedCredited != null) {
-            if (ImportHandlerUtils.readAsLong(ChartOfAccountsConstants.CREDIT_AMOUNT, row) != null) {
-                credits.add(new CreditDebit(glAccountIdToDebitedCredited,
-                        BigDecimal.valueOf(ImportHandlerUtils.readAsLong(ChartOfAccountsConstants.CREDIT_AMOUNT, row))));
-
-            } else if (ImportHandlerUtils.readAsLong(ChartOfAccountsConstants.DEBIT_AMOUNT, row) != null) {
-                debits.add(new CreditDebit(glAccountIdToDebitedCredited,
-                        BigDecimal.valueOf(ImportHandlerUtils.readAsLong(ChartOfAccountsConstants.DEBIT_AMOUNT, row))));
+            BigDecimal creditAmount = ImportHandlerUtils.readAsBigDecimal(ChartOfAccountsConstants.CREDIT_AMOUNT, row);
+            if (creditAmount != null) {
+                credits.add(new CreditDebit(glAccountIdToDebitedCredited, creditAmount));
+            } else {
+                BigDecimal debitAmount = ImportHandlerUtils.readAsBigDecimal(ChartOfAccountsConstants.DEBIT_AMOUNT, row);
+                if (debitAmount != null) {
+                    debits.add(new CreditDebit(glAccountIdToDebitedCredited, debitAmount));
+                }
             }
         }
 

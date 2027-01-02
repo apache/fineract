@@ -583,6 +583,52 @@ public final class ImportHandlerUtils {
         }
     }
 
+    /**
+     * Reads an optional decimal amount, keeping blank cells distinct from explicit zero amounts.
+     */
+    public static BigDecimal readAsBigDecimal(int colIndex, Row row) {
+        Cell c = row.getCell(colIndex);
+        if (c == null || c.getCellType() == CellType.BLANK) {
+            return null;
+        }
+        if (c.getCellType() == CellType.FORMULA) {
+            FormulaEvaluator eval = row.getSheet().getWorkbook().getCreationHelper().createFormulaEvaluator();
+            if (eval != null) {
+                try {
+                    CellValue value = eval.evaluate(c);
+                    if (value != null) {
+                        return switch (value.getCellType()) {
+                            case NUMERIC -> BigDecimal.valueOf(value.getNumberValue());
+                            case STRING -> parseBigDecimal(value.getStringValue(), colIndex, row);
+                            default -> null;
+                        };
+                    }
+                } catch (NumberFormatException e) {
+                    throw e;
+                } catch (Exception e) {
+                    log.error("Cell evaluation error: ", e);
+                }
+            }
+        }
+        CellType type = c.getCellType() == CellType.FORMULA ? c.getCachedFormulaResultType() : c.getCellType();
+        return switch (type) {
+            case NUMERIC -> BigDecimal.valueOf(c.getNumericCellValue());
+            case STRING -> parseBigDecimal(c.getStringCellValue(), colIndex, row);
+            default -> null;
+        };
+    }
+
+    private static BigDecimal parseBigDecimal(String text, int colIndex, Row row) {
+        if (StringUtils.isBlank(text)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(text.trim());
+        } catch (NumberFormatException ex) {
+            throw notANumber(colIndex, row, ex);
+        }
+    }
+
     public static Double readAsDouble(int colIndex, Row row) {
         Cell c = row.getCell(colIndex);
         if (c == null || c.getCellType() == CellType.BLANK) {
