@@ -481,7 +481,10 @@ public class ShareAccountDataSerializer {
             account.addCharges(chargesList);
         }
 
-        createChargeTransaction(account);
+        // otherwise the existing transactions are kept and already include the charges
+        if (actualChanges.containsKey("reversalIds")) {
+            createChargeTransaction(account);
+        }
         if (!dataValidationErrors.isEmpty()) {
             throw new PlatformApiDataValidationException(dataValidationErrors);
         }
