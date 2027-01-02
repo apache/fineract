@@ -76,10 +76,10 @@ public class ChargeUpdateRequest implements Serializable {
     private String monthDayFormat;
     private String locale;
     private String feeOnMonthDay;
-    @Schema(type = "integer", format = "int32")
+    @Schema(type = "integer", format = "int32", minimum = "0", exclusiveMinimum = true)
     @Positive(message = "{org.apache.fineract.portfolio.charge.fee-interval.positive}")
     private Integer feeInterval;
-    @Schema(type = "integer", format = "int32")
+    @Schema(type = "integer", format = "int32", minimum = "0", maximum = "3")
     @Min(value = 0, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     @Max(value = 3, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     private Integer feeFrequency;
@@ -118,10 +118,10 @@ public class ChargeUpdateRequest implements Serializable {
         this.feeIntervalProvided = true;
     }
 
-    @Schema(type = "integer", format = "int32")
+    @Schema(type = "integer", format = "int32", minimum = "0", exclusiveMinimum = true)
     @JsonSetter("feeInterval")
     void deserializeFeeInterval(final JsonNode node) {
-        if (isEmptyString(node)) {
+        if (isBlankString(node)) {
             return;
         }
         this.feeInterval = toNullableInteger(node, "feeInterval");
@@ -134,18 +134,18 @@ public class ChargeUpdateRequest implements Serializable {
         this.feeFrequencyProvided = true;
     }
 
-    @Schema(type = "integer", format = "int32")
+    @Schema(type = "integer", format = "int32", minimum = "0", maximum = "3")
     @JsonSetter("feeFrequency")
     void deserializeFeeFrequency(final JsonNode node) {
-        if (isEmptyString(node)) {
+        if (isBlankString(node)) {
             return;
         }
         this.feeFrequency = toNullableInteger(node, "feeFrequency");
         this.feeFrequencyProvided = true;
     }
 
-    private static boolean isEmptyString(final JsonNode node) {
-        return node != null && node.isTextual() && node.asText().isEmpty();
+    private static boolean isBlankString(final JsonNode node) {
+        return node != null && node.isTextual() && node.asText().isBlank();
     }
 
     private static Integer toNullableInteger(final JsonNode node, final String fieldName) {
@@ -154,6 +154,13 @@ public class ChargeUpdateRequest implements Serializable {
         }
         if (node.isIntegralNumber() && node.canConvertToInt()) {
             return node.intValue();
+        }
+        if (node.isFloatingPointNumber() && Double.isFinite(node.doubleValue())) {
+            final BigDecimal decimal = node.decimalValue();
+            if (decimal.stripTrailingZeros().scale() <= 0 && decimal.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) >= 0
+                    && decimal.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0) {
+                return decimal.intValueExact();
+            }
         }
         if (node.isTextual()) {
             return Integer.valueOf(node.asText().trim());
