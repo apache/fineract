@@ -23,8 +23,11 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.accounting.producttoaccountmapping.service.AccountingChargeReadService;
 import org.apache.fineract.portfolio.charge.data.ChargeSummaryData;
+import org.apache.fineract.portfolio.charge.domain.Charge;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepository;
 import org.apache.fineract.portfolio.charge.domain.ChargeRepositoryWrapper;
+import org.apache.fineract.portfolio.charge.exception.ChargeMustBeFeeException;
+import org.apache.fineract.portfolio.charge.exception.ChargeMustBePenaltyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,8 +43,14 @@ public class AccountingChargeReadServiceImpl implements AccountingChargeReadServ
     private final ChargeRepositoryWrapper chargeRepositoryWrapper;
 
     @Override
-    public void validateChargeForMapping(final Long chargeId) {
-        chargeRepositoryWrapper.findOneWithNotFoundDetection(chargeId);
+    public void validateChargeForMapping(final Long chargeId, final boolean isPenalty) {
+        final Charge charge = chargeRepositoryWrapper.findOneWithNotFoundDetection(chargeId);
+        if (isPenalty && !charge.isPenalty()) {
+            throw new ChargeMustBePenaltyException(charge.getName());
+        }
+        if (!isPenalty && charge.isPenalty()) {
+            throw new ChargeMustBeFeeException(charge.getName());
+        }
     }
 
     @Override
