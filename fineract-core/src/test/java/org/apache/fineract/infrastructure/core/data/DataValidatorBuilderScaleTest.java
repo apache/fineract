@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -44,6 +45,23 @@ public class DataValidatorBuilderScaleTest {
         assertThat(errors).hasSize(1);
         assertThat(errors.getFirst().getUserMessageGlobalisationCode())
                 .isEqualTo("validation.msg." + RESOURCE + "." + PARAMETER + ".scale.is.greater.than." + scale);
+    }
+
+    @Test
+    public void scaleNotGreaterThanShouldIgnoreNullValueAndNullScale() {
+        final List<ApiParameterError> errorsIgnoreNull = new ArrayList<>();
+        new DataValidatorBuilder(errorsIgnoreNull).resource(RESOURCE).parameter(PARAMETER).value(null).ignoreIfNull()
+                .scaleNotGreaterThan(2);
+        assertThat(errorsIgnoreNull).isEmpty();
+
+        final List<ApiParameterError> errorsWithNullValue = new ArrayList<>();
+        new DataValidatorBuilder(errorsWithNullValue).resource(RESOURCE).parameter(PARAMETER).value(null).scaleNotGreaterThan(2);
+        assertThat(errorsWithNullValue).isEmpty();
+
+        final List<ApiParameterError> errorsWithNullScale = new ArrayList<>();
+        new DataValidatorBuilder(errorsWithNullScale).resource(RESOURCE).parameter(PARAMETER).value(new BigDecimal("10.123"))
+                .scaleNotGreaterThan(null);
+        assertThat(errorsWithNullScale).isEmpty();
     }
 
     private static List<ApiParameterError> validate(final BigDecimal value, final int scale) {
