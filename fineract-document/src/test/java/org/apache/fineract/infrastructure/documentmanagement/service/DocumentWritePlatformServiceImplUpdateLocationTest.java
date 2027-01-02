@@ -117,7 +117,23 @@ class DocumentWritePlatformServiceImplUpdateLocationTest {
     }
 
     @Test
-    void updateDocumentOnTheFileSystemStoreDeletesThePreviousFileBeforeTheUpload() {
+    void updateDocumentOnTheFileSystemStoreKeepsThePreviousFileWhenTheUploadFails() {
+        final var document = existingDocument("documents/clients/7/old.txt");
+        when(documentRepository.findById(5L)).thenReturn(Optional.of(document));
+        when(contentStoreService.getType()).thenReturn(ContentStoreType.FILE_SYSTEM);
+        when(contentStoreService.getDelimiter()).thenReturn("/");
+        when(contentStoreService.upload(anyString(), any(InputStream.class), eq("text/plain")))
+                .thenThrow(new ContentPolicyException("File name not allowed"));
+
+        final var request = updateRequest("new.txt", new ByteArrayInputStream(new byte[] { 1 }));
+        assertThrows(PlatformApiDataValidationException.class, () -> underTest.updateDocument(request));
+
+        verify(contentStoreService, never()).delete(anyString());
+        assertEquals("documents/clients/7/old.txt", document.getLocation());
+    }
+
+    @Test
+    void updateDocumentOnTheFileSystemStoreUploadsBeforeDeletingThePreviousFile() {
         final var document = existingDocument("documents/clients/7/old.txt");
         when(documentRepository.findById(5L)).thenReturn(Optional.of(document));
         when(contentStoreService.getType()).thenReturn(ContentStoreType.FILE_SYSTEM);
@@ -128,9 +144,11 @@ class DocumentWritePlatformServiceImplUpdateLocationTest {
         underTest.updateDocument(updateRequest("new.txt", new ByteArrayInputStream(new byte[] { 1 })));
 
         final InOrder inOrder = inOrder(contentStoreService);
-        inOrder.verify(contentStoreService).delete("documents/clients/7/old.txt");
         inOrder.verify(contentStoreService).upload(eq("documents/clients/7/new.txt"), any(InputStream.class), eq("text/plain"));
+        inOrder.verify(contentStoreService).delete("documents/clients/7/old.txt");
         assertEquals("documents/clients/7/new.txt", document.getLocation());
+        assertEquals("new.txt", document.getFileName());
+        assertEquals("text/plain", document.getType());
     }
 
     @Test

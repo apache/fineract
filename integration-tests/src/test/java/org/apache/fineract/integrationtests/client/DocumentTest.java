@@ -118,6 +118,24 @@ class DocumentTest extends FeignIntegrationTest {
     }
 
     @Test
+    @Order(11)
+    void updateDocumentWithNewUpload() throws IOException {
+        String newContent = "%PDF-1.4 replacement";
+        MultipartData newFile = new MultipartData().addFile("file", "replacement.pdf", newContent.getBytes(StandardCharsets.UTF_8),
+                "application/pdf");
+        ok(() -> fineractClient().documentsFixed().updateDocument("clients", clientId, documentId, newFile));
+
+        DocumentData doc = ok(() -> fineractClient().documentsFixed().getDocument("clients", clientId, documentId));
+        assertThat(doc.getFileName()).isEqualTo("replacement.pdf");
+        assertThat(doc.getType()).isEqualTo("application/pdf");
+
+        Response r = fineractClient().documentsFixed().downloadFile("clients", clientId, documentId);
+        try (InputStream body = r.body().asInputStream()) {
+            assertThat(new String(body.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(newContent);
+        }
+    }
+
+    @Test
     @Order(99)
     void deleteDocument() {
         ok(() -> fineractClient().documentsFixed().deleteDocument("clients", clientId, documentId));

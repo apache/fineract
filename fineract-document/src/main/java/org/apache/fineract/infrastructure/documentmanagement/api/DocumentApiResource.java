@@ -223,12 +223,10 @@ public class DocumentApiResource {
                 .expiryDate(expiryDate != null ? java.time.LocalDate.parse(expiryDate) : null);
 
         if (fileDetails != null) {
-            request.fileName(fileDetails.getFileName()).type(fileDetails.getType()).size(fileSize);
+            request.fileName(fileDetails.getFileName()).type(filePart.getMediaType().toString()).size(fileSize);
         }
 
-        command.setPayload(DocumentUpdateRequest.builder().id(documentId).entityId(entityId).entityType(entityType).name(name)
-                .description(description).stream(is).issuanceDate(issuanceDate != null ? java.time.LocalDate.parse(issuanceDate) : null)
-                .expiryDate(expiryDate != null ? java.time.LocalDate.parse(expiryDate) : null).build());
+        command.setPayload(request.build());
 
         final Supplier<DocumentUpdateResponse> response = dispatcher.dispatch(command);
 
