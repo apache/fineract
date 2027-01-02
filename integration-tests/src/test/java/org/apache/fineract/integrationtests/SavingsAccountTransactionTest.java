@@ -18,20 +18,24 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.http.HttpStatus.SC_BAD_REQUEST;
 import static org.apache.http.HttpStatus.SC_CONFLICT;
 import static org.apache.http.HttpStatus.SC_FORBIDDEN;
 import static org.apache.http.HttpStatus.SC_OK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -46,13 +50,16 @@ import org.apache.fineract.client.models.BatchResponse;
 import org.apache.fineract.client.models.Header;
 import org.apache.fineract.client.models.PostColumnHeaderData;
 import org.apache.fineract.client.models.PostDataTablesRequest;
+import org.apache.fineract.client.models.PostSavingsAccountBulkReversalTransactionsRequest;
 import org.apache.fineract.client.models.PostSavingsAccountTransactionsRequest;
 import org.apache.fineract.client.models.PostSavingsAccountTransactionsResponse;
 import org.apache.fineract.client.models.PostSavingsProductsRequest;
+import org.apache.fineract.client.models.SavingsAccountData;
 import org.apache.fineract.client.models.SavingsAccountTransactionData;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
 import org.apache.fineract.integrationtests.client.feign.FeignSavingsTestBase;
+import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsTestData;
 import org.apache.fineract.integrationtests.common.Utils;
@@ -76,6 +83,11 @@ public class SavingsAccountTransactionTest extends FeignSavingsTestBase {
     private static final String WITHDRAW_DATE = "10 June 2023";
     private static final String DEPOSIT_AMOUNT = "100";
     private static final String WITHDRAWAL_AMOUNT = "50";
+    private static final double WITHDRAWAL_FEE_AMOUNT = 5.0;
+    private static final String EXPECTED_BALANCE_AFTER_WITHDRAWAL_AND_FEE = "45";
+    private static final String SUB_SCALE_USD_AMOUNT = "0.001";
+    private static final int USD_DIGITS_AFTER_DECIMAL = 2;
+    private static final String ZERO_AFTER_ROUNDING_ERROR_CODE = "validation.msg.savingsaccount.transaction.transactionAmount.must.be.greater.than.zero.after.rounding";
 
     private static final String CONTENDED_SUBMITTED_DATE = "08 January 2013";
     private static final String CONTENDED_APPROVED_DATE = "09 January 2013";
@@ -128,6 +140,92 @@ public class SavingsAccountTransactionTest extends FeignSavingsTestBase {
                     Utils.getDateAsLocalDate(DEPOSIT_DATE), today, "Deposit");
             verifyTransactionDates(savingsId, withdraw(savingsId, WITHDRAWAL_AMOUNT, WITHDRAW_DATE).getResourceId(),
                     Utils.getDateAsLocalDate(WITHDRAW_DATE), today, "Withdrawal");
+        });
+    }
+
+    @Test
+    public void rejectSubScaleWithdrawalAdjustmentWithoutReversingOriginalOrFee() {
+        runAt(WITHDRAW_DATE, () -> {
+            final Long clientId = createClient(START_DATE);
+            assertNotNull(clientId);
+
+            final PostSavingsProductsRequest product = SavingsRequestBuilders.defaultSavingsProduct()
+                    .digitsAfterDecimal(USD_DIGITS_AFTER_DECIMAL).nominalAnnualInterestRate(0.0);
+            final Long productId = createSavingsProduct(product).getResourceId();
+            assertNotNull(productId);
+
+            final Long savingsId = createApproveActivateSavings(clientId, productId, START_DATE);
+            assertNotNull(savingsId);
+
+            final Long withdrawalFeeChargeId = chargesHelper
+                    .createCharge(SavingsRequestBuilders.savingsWithdrawalFeeCharge().amount(WITHDRAWAL_FEE_AMOUNT)).getResourceId();
+            assertNotNull(withdrawalFeeChargeId);
+            savingsChargeHelper.addChargeToSavings(savingsId, withdrawalFeeChargeId, (float) WITHDRAWAL_FEE_AMOUNT);
+
+            final Long depositTransactionId = deposit(savingsId, DEPOSIT_AMOUNT, DEPOSIT_DATE).getResourceId();
+            assertNotNull(depositTransactionId);
+            final Long withdrawalTransactionId = withdraw(savingsId, WITHDRAWAL_AMOUNT, WITHDRAW_DATE).getResourceId();
+            assertNotNull(withdrawalTransactionId);
+
+            final SavingsAccountData preAdjustmentAccount = getSavingsDetails(savingsId);
+            final BigDecimal preAdjustmentBalance = preAdjustmentAccount.getSummary().getAccountBalance();
+            assertNotNull(preAdjustmentBalance);
+
+            final List<SavingsAccountTransactionData> preAdjustmentTransactions = savingsTransactionHelper.getTransactions(savingsId);
+            final Set<Long> preAdjustmentTransactionIds = preAdjustmentTransactions.stream().map(SavingsAccountTransactionData::getId)
+                    .collect(Collectors.toSet());
+
+            final SavingsAccountTransactionData preAdjustmentWithdrawal = preAdjustmentTransactions.stream()
+                    .filter(tx -> withdrawalTransactionId.equals(tx.getId())).findFirst().orElseThrow();
+            final SavingsAccountTransactionData preAdjustmentFee = preAdjustmentTransactions.stream()
+                    .filter(tx -> tx.getTransactionType() != null && Boolean.TRUE.equals(tx.getTransactionType().getWithdrawalFee()))
+                    .findFirst().orElseThrow();
+            final Long feeTransactionId = preAdjustmentFee.getId();
+            assertNotNull(feeTransactionId);
+            assertFalse(Boolean.TRUE.equals(preAdjustmentWithdrawal.getReversed()),
+                    "Original withdrawal should be active before adjustment attempt");
+            assertFalse(Boolean.TRUE.equals(preAdjustmentFee.getReversed()), "Withdrawal fee should be active before adjustment attempt");
+            assertEquals(0, new BigDecimal(EXPECTED_BALANCE_AFTER_WITHDRAWAL_AND_FEE).compareTo(preAdjustmentBalance),
+                    "Pre-adjustment balance should reflect deposit minus withdrawal and fee");
+
+            final PostSavingsAccountBulkReversalTransactionsRequest subScaleModifyRequest = new PostSavingsAccountBulkReversalTransactionsRequest()
+                    .locale(SavingsTestData.LOCALE).dateFormat(SavingsTestData.DATETIME_PATTERN).transactionDate(WITHDRAW_DATE)
+                    .transactionAmount(new BigDecimal(SUB_SCALE_USD_AMOUNT)).paymentTypeId(1L);
+            final CallFailedRuntimeException failure = savingsTransactionHelper.modifyTransactionExpectFailure(savingsId,
+                    withdrawalTransactionId, subScaleModifyRequest);
+            assertEquals(SC_BAD_REQUEST, failure.getStatus(), "Adjusting a USD withdrawal to 0.001 should return HTTP 400");
+            assertEquals(ZERO_AFTER_ROUNDING_ERROR_CODE, FeignErrors.errorGlobalisationCode(failure),
+                    "Expected zero-after-rounding validation error code");
+
+            final SavingsAccountData postAdjustmentAccount = getSavingsDetails(savingsId);
+            final BigDecimal postAdjustmentBalance = postAdjustmentAccount.getSummary().getAccountBalance();
+            assertNotNull(postAdjustmentBalance);
+            assertEquals(0, preAdjustmentBalance.compareTo(postAdjustmentBalance),
+                    "Account balance must remain unchanged after rejected adjustment");
+
+            final List<SavingsAccountTransactionData> postAdjustmentTransactions = savingsTransactionHelper.getTransactions(savingsId);
+            final Set<Long> postAdjustmentTransactionIds = postAdjustmentTransactions.stream().map(SavingsAccountTransactionData::getId)
+                    .collect(Collectors.toSet());
+            assertEquals(preAdjustmentTransactions.size(), postAdjustmentTransactions.size(),
+                    "No replacement or adjustment transaction should be created");
+            assertEquals(preAdjustmentTransactionIds, postAdjustmentTransactionIds,
+                    "Transaction IDs must remain unchanged after rejected adjustment");
+
+            final SavingsAccountTransactionData postAdjustmentWithdrawal = postAdjustmentTransactions.stream()
+                    .filter(tx -> withdrawalTransactionId.equals(tx.getId())).findFirst().orElseThrow();
+            final SavingsAccountTransactionData postAdjustmentFee = postAdjustmentTransactions.stream()
+                    .filter(tx -> feeTransactionId.equals(tx.getId())).findFirst().orElseThrow();
+            assertEquals(Boolean.TRUE.equals(preAdjustmentWithdrawal.getReversed()),
+                    Boolean.TRUE.equals(postAdjustmentWithdrawal.getReversed()), "Original withdrawal reversed status must be unchanged");
+            assertFalse(Boolean.TRUE.equals(postAdjustmentWithdrawal.getReversed()),
+                    "Original withdrawal must still be active (not reversed)");
+            assertEquals(Boolean.TRUE.equals(preAdjustmentFee.getReversed()), Boolean.TRUE.equals(postAdjustmentFee.getReversed()),
+                    "Withdrawal fee reversed status must be unchanged");
+            assertFalse(Boolean.TRUE.equals(postAdjustmentFee.getReversed()), "Withdrawal fee must still be active (not reversed)");
+            assertEquals(0, preAdjustmentFee.getAmount().compareTo(postAdjustmentFee.getAmount()),
+                    "Withdrawal fee amount must be unchanged");
+            assertEquals(0, preAdjustmentWithdrawal.getAmount().compareTo(postAdjustmentWithdrawal.getAmount()),
+                    "Original withdrawal amount must be unchanged");
         });
     }
 

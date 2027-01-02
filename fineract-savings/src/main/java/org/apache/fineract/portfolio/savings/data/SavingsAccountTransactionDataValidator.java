@@ -58,6 +58,8 @@ import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidati
 import org.apache.fineract.infrastructure.core.serialization.FromJsonHelper;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.MathUtil;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
+import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.savings.SavingsApiConstants;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccount;
 import org.apache.fineract.portfolio.savings.domain.SavingsAccountSubStatusEnum;
@@ -137,6 +139,24 @@ public class SavingsAccountTransactionDataValidator {
         baseDataValidator.reset().parameter(externalIdParamName).value(externalId).ignoreIfNull().notExceedingLengthOf(100);
 
         validatePaymentTypeDetails(baseDataValidator, element, true);
+
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    public void validateTransactionAmountNotZeroAfterRounding(final BigDecimal transactionAmount, final MonetaryCurrency currency) {
+        if (transactionAmount == null || currency == null) {
+            return;
+        }
+
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
+                .resource(SavingsApiConstants.SAVINGS_ACCOUNT_TRANSACTION_RESOURCE_NAME);
+
+        final Money scaledAmount = Money.of(currency, transactionAmount);
+        if (scaledAmount.isZero() || scaledAmount.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            baseDataValidator.reset().parameter(transactionAmountParamName).value(transactionAmount).failWithCode(
+                    "must.be.greater.than.zero.after.rounding", "Transaction amount rounds to zero for currency " + currency.getCode());
+        }
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
     }
