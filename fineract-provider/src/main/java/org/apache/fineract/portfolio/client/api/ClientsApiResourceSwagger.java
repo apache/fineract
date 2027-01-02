@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import org.apache.fineract.infrastructure.codes.data.CodeValueData;
 import org.apache.fineract.portfolio.client.data.ClientAddressRequest;
+import org.apache.fineract.portfolio.client.data.FamilyMemberCreateRequest;
 
 /**
  * Created by Chirag Gupta on 01/13/18.
@@ -364,6 +365,8 @@ final class ClientsApiResourceSwagger {
         public List<PostClientsDatatable> datatables;
         @Schema(description = "Address requests")
         public List<ClientAddressRequest> address;
+        @Schema(description = "Family members to create with the client")
+        public List<FamilyMemberCreateRequest> familyMembers;
         @Schema(example = "test@test.com")
         public String emailAddress;
         public PostClientsNonPersonDetails clientNonPersonDetails;

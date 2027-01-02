@@ -19,6 +19,28 @@ Feature: Client
       | firstName    | lastName |
       | "FirstName2" | "Test2"  |
 
+  Scenario: Creating a pending client with only CREATE_CLIENT keeps family member details separate
+    Given Admin creates new user with "FAMILY_CLIENT_CREATOR" username, "FAMILY_CLIENT_CREATOR_ROLE" role name and given permissions:
+      | CREATE_CLIENT |
+    When Created user creates a pending client with optional details only for the first of two family members
+    And Admin creates new user with "FAMILY_MEMBER_READER" username, "FAMILY_MEMBER_READER_ROLE" role name and given permissions:
+      | READ_FAMILYMEMBERS |
+    Then Created user sees optional details only on the first family member
+
+  Scenario: READ_CLIENT alone does not grant access to family members
+    Given Admin creates new user with "FAMILY_CLIENT_CREATOR" username, "FAMILY_CLIENT_CREATOR_ROLE" role name and given permissions:
+      | CREATE_CLIENT |
+    When Created user creates a pending client with optional details only for the first of two family members
+    And Admin creates new user with "NO_FAMILY_READER" username, "NO_FAMILY_READER_ROLE" role name and given permissions:
+      | READ_CLIENT |
+    Then Created user cannot list the client's family members
+
+  Scenario: A read-only user cannot create a client with family members
+    Given Admin creates new user with "NO_CLIENT_CREATOR" username, "NO_CLIENT_CREATOR_ROLE" role name and given permissions:
+      | READ_CLIENT        |
+      | READ_FAMILYMEMBERS |
+    Then Created user cannot create a pending client with family members
+
   @TestRailId:C119630
   Scenario: Verify recoverable idempotent error on client creation - UC1: retry executes after business date moves, success replays from cache
     When Admin sets the business date to "14 January 2025"

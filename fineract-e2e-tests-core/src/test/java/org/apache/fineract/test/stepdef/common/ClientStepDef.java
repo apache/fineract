@@ -18,8 +18,10 @@
  */
 package org.apache.fineract.test.stepdef.common;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
@@ -40,12 +42,16 @@ import org.apache.fineract.client.feign.FeignException;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.client.models.ClientAddressRequest;
+import org.apache.fineract.client.models.ClientFamilyMembersData;
+import org.apache.fineract.client.models.FamilyMemberCreateRequest;
 import org.apache.fineract.client.models.GetClientsPageItemsResponse;
 import org.apache.fineract.client.models.GetClientsResponse;
 import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.client.models.PostClientsResponse;
 import org.apache.fineract.client.models.PostOfficesResponse;
 import org.apache.fineract.test.api.FineractClientConfiguration;
+import org.apache.fineract.test.data.codevalue.CodeNames;
+import org.apache.fineract.test.data.codevalue.CodeValueResolver;
 import org.apache.fineract.test.factory.ClientRequestFactory;
 import org.apache.fineract.test.helper.ErrorResponse;
 import org.apache.fineract.test.messaging.event.EventCheckHelper;
@@ -61,6 +67,7 @@ public class ClientStepDef extends AbstractStepDef {
 
     private final FineractFeignClient fineractClient;
     private final ClientRequestFactory clientRequestFactory;
+    private final CodeValueResolver codeValueResolver;
     private final EventCheckHelper eventCheckHelper;
     private final FineractClientConfiguration fineractClientConfiguration;
 
@@ -128,6 +135,55 @@ public class ClientStepDef extends AbstractStepDef {
         assertThat(response.getClientId()).isNotNull();
 
         eventCheckHelper.clientEventCheck(response);
+    }
+
+    @When("Created user creates a pending client with optional details only for the first of two family members")
+    public void createdUserCreatesClientWithFamilyMembers() {
+        PostClientsRequest request = pendingClientWithFamilyMembers();
+        FineractFeignClient userClient = clientForCreatedUser();
+        PostClientsResponse response = ok(() -> userClient.clients().createClient(request));
+        assertThat(response.getClientId()).isNotNull();
+        testContext().set(TestContextKey.CLIENT_CREATE_RESPONSE, response);
+    }
+
+    @Then("Created user sees optional details only on the first family member")
+    public void createdUserVerifiesFamilyMemberDetails() {
+        PostClientsResponse response = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
+        FineractFeignClient userClient = clientForCreatedUser();
+        var members = ok(() -> userClient.clientFamilyMember().retrieveAllClientFamilyMembers(response.getClientId()));
+
+        // The read API returns zero for an omitted age.
+        assertThat(members)
+                .extracting(ClientFamilyMembersData::getFirstName, ClientFamilyMembersData::getRelationship,
+                        ClientFamilyMembersData::getMiddleName, ClientFamilyMembersData::getAge, ClientFamilyMembersData::getIsDependent)
+                .containsExactlyInAnyOrder(tuple("Ada", "Spouse", "Jane", 25L, true), tuple("Ben", "Child", "", 0L, false));
+    }
+
+    @Then("Created user cannot list the client's family members")
+    public void createdUserCannotListFamilyMembers() {
+        PostClientsResponse response = testContext().get(TestContextKey.CLIENT_CREATE_RESPONSE);
+        FineractFeignClient userClient = clientForCreatedUser();
+        var failure = fail(() -> userClient.clientFamilyMember().retrieveAllClientFamilyMembers(response.getClientId()));
+        assertThat(failure.getStatus()).isEqualTo(403);
+        assertThat(failure.getUserMessageGlobalisationCode()).isEqualTo("error.msg.not.authorized");
+    }
+
+    @Then("Created user cannot create a pending client with family members")
+    public void createdUserCannotCreateClientWithFamilyMembers() {
+        PostClientsRequest request = pendingClientWithFamilyMembers();
+        FineractFeignClient userClient = clientForCreatedUser();
+        var failure = fail(() -> userClient.clients().createClient(request));
+        assertThat(failure.getStatus()).isEqualTo(403);
+        assertThat(failure.getUserMessageGlobalisationCode()).isEqualTo("error.msg.not.authorized");
+        assertClientCountByExternalId(request, 0);
+    }
+
+    private PostClientsRequest pendingClientWithFamilyMembers() {
+        String relationship = CodeNames.FAMILY_MEMBER_RELATIONSHIP.getValue();
+        var first = new FamilyMemberCreateRequest().firstName("Ada").relationshipId(codeValueResolver.resolve(relationship, "Spouse"))
+                .middleName("Jane").age(25L).isDependent(true);
+        var second = new FamilyMemberCreateRequest().firstName("Ben").relationshipId(codeValueResolver.resolve(relationship, "Child"));
+        return clientRequestFactory.defaultClientCreationRequest().active(false).activationDate(null).familyMembers(List.of(first, second));
     }
 
     @When("Admin creates an active client with activation date {string} and idempotency key")
@@ -342,12 +398,14 @@ public class ClientStepDef extends AbstractStepDef {
         testContext().set(TestContextKey.CLIENT_IDEMPOTENT_REQUEST, request);
         testContext().set(TestContextKey.CLIENT_IDEMPOTENT_KEY, idempotencyKey);
 
+        ClientCallOutcome outcome = callCreateClient(clientForCreatedUser(), request, idempotencyKey);
+        storeAttemptOutcome(outcome, TestContextKey.CLIENT_IDEMPOTENT_REQUEST);
+    }
+
+    private FineractFeignClient clientForCreatedUser() {
         String username = testContext().get(TestContextKey.CREATED_SIMPLE_USER_USERNAME);
         String password = testContext().get(TestContextKey.CREATED_SIMPLE_USER_PASSWORD);
-        FineractFeignClient userClient = fineractClientConfiguration.fineractFeignClientForUser(username, password);
-
-        ClientCallOutcome outcome = callCreateClient(userClient, request, idempotencyKey);
-        storeAttemptOutcome(outcome, TestContextKey.CLIENT_IDEMPOTENT_REQUEST);
+        return fineractClientConfiguration.fineractFeignClientForUser(username, password);
     }
 
     private void executeClientAttempt(PostClientsRequest request, String idempotencyKey, String requestContextKey, String keyContextKey) {
