@@ -19,10 +19,13 @@
 package org.apache.fineract.cob.service;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.cob.COBBusinessStep;
 import org.apache.fineract.cob.data.BusinessStep;
 import org.apache.fineract.cob.data.BusinessStepDetail;
@@ -64,6 +67,22 @@ public class ConfigJobParameterServiceImpl implements ConfigJobParameterService 
         final List<BusinessStep> businessSteps = dataParser.parseUpdate(command);
         if (businessSteps.isEmpty()) {
             throw new BusinessStepException("A job needs to have 1 business step at least.");
+        }
+        final Set<Long> seenOrders = new HashSet<>();
+        final Set<String> seenStepNames = new HashSet<>();
+        for (final BusinessStep step : businessSteps) {
+            if (StringUtils.isBlank(step.getStepName())) {
+                throw new BusinessStepException("Business step name must not be blank.");
+            }
+            if (step.getOrder() == null || step.getOrder() <= 0) {
+                throw new BusinessStepException("Business step order must be a positive number.");
+            }
+            if (!seenOrders.add(step.getOrder())) {
+                throw new BusinessStepException("Business steps must not have duplicate order values.");
+            }
+            if (!seenStepNames.add(step.getStepName())) {
+                throw new BusinessStepException("Business steps must not contain duplicate step names.");
+            }
         }
         final BusinessStepCategoryService categoryService = findByCobJobName(jobName)
                 .orElseThrow(() -> new BusinessStepException(jobName + " is not a configurable business step job."));

@@ -41,6 +41,9 @@ public class BusinessStepConfigDataParser {
         JsonObject element = extractJsonObject(command);
         List<BusinessStep> businessSteps = new ArrayList<>();
         JsonArray jsonArray = jsonHelper.extractJsonArrayNamed("businessSteps", element);
+        if (jsonArray == null) {
+            return businessSteps;
+        }
         for (final JsonElement businessStepConfig : jsonArray) {
             final String stepName = jsonHelper.extractStringNamed("stepName", businessStepConfig);
             final Long order = jsonHelper.extractLongNamed("order", businessStepConfig);
