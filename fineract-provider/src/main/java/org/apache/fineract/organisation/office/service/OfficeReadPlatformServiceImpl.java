@@ -51,7 +51,6 @@ import org.apache.fineract.organisation.office.mapper.OfficeDataMapper;
 import org.apache.fineract.query.QMOffice;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,31 +73,6 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     private static final StringExpression NAME_DECORATED = Expressions.stringTemplate(
             "SUBSTRING('........................................', 1, ((LENGTH({0}) - LENGTH(REPLACE({0}, '.', '')) - 1) * 4))",
             OFFICE.hierarchy).concat(OFFICE.name);
-
-    private static final class OfficeMapper implements RowMapper<OfficeData> {
-
-        private String officeSchema() {
-            return " o.id as id, o.name as name, " + nameDecoratedBaseOnHierarchy
-                    + " as nameDecorated, o.external_id as externalId, o.opening_date as openingDate, o.hierarchy as hierarchy, parent.id as parentId, parent.name as parentName "
-                    + "from m_office o LEFT JOIN m_office AS parent ON parent.id = o.parent_id ";
-        }
-
-        @Override
-        public OfficeData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final Long id = rs.getLong("id");
-            final String name = rs.getString("name");
-            final String nameDecorated = rs.getString("nameDecorated");
-            final String externalId = rs.getString("externalId");
-            final LocalDate openingDate = JdbcSupport.getLocalDate(rs, "openingDate");
-            final String hierarchy = rs.getString("hierarchy");
-            final Long parentId = JdbcSupport.getLong(rs, "parentId");
-            final String parentName = rs.getString("parentName");
-
-            return new OfficeData(id, name, nameDecorated, ExternalIdFactory.produce(externalId), openingDate, hierarchy, parentId,
-                    parentName, null);
-        }
-    }
 
     private static final class OfficeDropdownMapper implements RowMapper<OfficeData> {
 
@@ -226,21 +200,24 @@ public class OfficeReadPlatformServiceImpl implements OfficeReadPlatformService 
     }
 
     @Override
+    @Transactional(readOnly = true)
     @Cacheable(value = "officesById", key = "{T(org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil).getTenant().getTenantIdentifier(), #officeId}")
     public OfficeData retrieveOffice(final Long officeId) {
+        this.context.authenticatedUser();
 
-        try {
-            this.context.authenticatedUser();
-
-            final OfficeMapper rm = new OfficeMapper();
-            final String sql = "select " + rm.officeSchema() + " where o.id = ?";
-
-            final OfficeData selectedOffice = this.jdbcTemplate.queryForObject(sql, rm, new Object[] { officeId }); // NOSONAR
-
-            return selectedOffice;
-        } catch (final EmptyResultDataAccessException e) {
-            throw new OfficeNotFoundException(officeId, e);
+        // QueryDSL rejects eq(null), and callers can pass the null of an omitted officeId request parameter.
+        if (officeId == null) {
+            throw new OfficeNotFoundException(officeId);
         }
+
+        final Tuple row = this.queryFactory
+                .select(OFFICE.id, OFFICE.name, NAME_DECORATED, OFFICE.externalId, OFFICE.openingDate, OFFICE.hierarchy, PARENT.id,
+                        PARENT.name)
+                .from(OFFICE).leftJoin(PARENT).on(PARENT.id.eq(OFFICE.parentId)).where(OFFICE.id.eq(officeId)).fetchOne();
+        if (row == null) {
+            throw new OfficeNotFoundException(officeId);
+        }
+        return toOfficeData(row);
     }
 
     @Override

@@ -19,6 +19,7 @@
 package org.apache.fineract.organisation.office.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -29,11 +30,14 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
+import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.security.service.InputValidator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.office.domain.Office;
+import org.apache.fineract.organisation.office.exception.OfficeNotFoundException;
 import org.apache.fineract.test.querydsl.QuerydslDatabaseTest;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.junit.jupiter.api.AfterEach;
@@ -47,9 +51,11 @@ import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.TestConstructor.AutowireMode;
 
 /**
- * Runs {@link OfficeReadPlatformService#retrieveAllOffices(boolean, SearchParameters)} through the Spring proxy against
- * a real database, verifying transactional QueryDSL execution, hierarchy scoping, self-join mapping, decoration, and
- * every whitelisted {@code orderBy} column on both PostgreSQL and MySQL/MariaDB.
+ * Runs {@link OfficeReadPlatformService#retrieveAllOffices(boolean, SearchParameters)} and
+ * {@link OfficeReadPlatformService#retrieveOffice(Long)} through the Spring proxy against a real database, verifying
+ * transactional QueryDSL execution, hierarchy scoping, self-join mapping, decoration, and every whitelisted
+ * {@code orderBy} column on both PostgreSQL and MySQL/MariaDB. The single office lookup is also compared with the
+ * native SQL it replaced.
  */
 @RequiredArgsConstructor
 @TestConstructor(autowireMode = AutowireMode.ALL)
@@ -59,6 +65,13 @@ class OfficeReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     private static final long NORTH_ID = 990_701L;
     private static final long SOUTH_ID = 990_702L;
     private static final long NORTH_BRANCH_ID = 990_703L;
+    private static final long NO_EXTERNAL_ID_ID = 990_704L;
+    private static final long UNKNOWN_ID = 990_799L;
+
+    // The native query that retrieveOffice(Long) ran before its migration to QueryDSL.
+    private static final String NATIVE_OFFICE_BY_ID_SQL = "select  o.id as id, o.name as name, concat(substring('........................................', 1, ((LENGTH(o.hierarchy) - LENGTH(REPLACE(o.hierarchy, '.', '')) - 1) * 4)), o.name)"
+            + " as nameDecorated, o.external_id as externalId, o.opening_date as openingDate, o.hierarchy as hierarchy, parent.id as parentId, parent.name as parentName "
+            + "from m_office o LEFT JOIN m_office AS parent ON parent.id = o.parent_id  where o.id = ?";
 
     private final JdbcTemplate jdbcTemplate;
     private final OfficeReadPlatformService service;
@@ -97,7 +110,7 @@ class OfficeReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
     void tearDown() {
         // Delete child before parent because MySQL/MariaDB InnoDB checks self-referencing FKs row-by-row.
         jdbcTemplate.update("delete from m_office where id = ?", NORTH_BRANCH_ID);
-        jdbcTemplate.update("delete from m_office where id in (?, ?)", NORTH_ID, SOUTH_ID);
+        jdbcTemplate.update("delete from m_office where id in (?, ?, ?)", NORTH_ID, SOUTH_ID, NO_EXTERNAL_ID_ID);
     }
 
     @Test
@@ -135,6 +148,56 @@ class OfficeReadPlatformServiceDatabaseTest extends QuerydslDatabaseTest {
         assertThat(ids("externalId", "ASC")).containsSubsequence(1L, SOUTH_ID, NORTH_ID, NORTH_BRANCH_ID);
         assertThat(ids("hierarchy", "DESC")).containsSubsequence(SOUTH_ID, NORTH_BRANCH_ID, NORTH_ID, 1L);
         assertThat(ids("openingDate", "ASC")).containsSubsequence(1L, SOUTH_ID, NORTH_ID, NORTH_BRANCH_ID);
+    }
+
+    @Test
+    void retrievesHeadOfficeWithoutParentOrDecoration() {
+        assertOffice(1L, "Head Office", "Head Office", "1", LocalDate.of(2009, 1, 1), ".", null, null);
+    }
+
+    @Test
+    void retrievesChildAndGrandchildOfficesDecoratedByDepth() {
+        assertOffice(NORTH_ID, "North Region", "....North Region", "EXT-B", LocalDate.of(2020, 5, 1), ".990701.", 1L, "Head Office");
+        assertOffice(NORTH_BRANCH_ID, "Alpha Branch", "........Alpha Branch", "EXT-C", LocalDate.of(2021, 7, 10), ".990701.990703.",
+                NORTH_ID, "North Region");
+    }
+
+    @Test
+    void retrievesOfficeWithNullExternalId() {
+        insertOffice(NO_EXTERNAL_ID_ID, 1L, ".990704.", null, "West Region", LocalDate.of(2022, 2, 28));
+
+        assertOffice(NO_EXTERNAL_ID_ID, "West Region", "....West Region", null, LocalDate.of(2022, 2, 28), ".990704.", 1L, "Head Office");
+    }
+
+    @Test
+    void rejectsUnknownOfficeId() {
+        assertThat(nativeOffices(UNKNOWN_ID)).isEmpty();
+        assertThatThrownBy(() -> service.retrieveOffice(UNKNOWN_ID)).isInstanceOf(OfficeNotFoundException.class)
+                .hasMessage("Office with identifier 990799 does not exist");
+    }
+
+    @Test
+    void rejectsNullOfficeId() {
+        assertThat(nativeOffices(null)).isEmpty();
+        assertThatThrownBy(() -> service.retrieveOffice(null)).isInstanceOf(OfficeNotFoundException.class)
+                .hasMessage("Office with identifier null does not exist");
+    }
+
+    private void assertOffice(final long id, final String name, final String nameDecorated, final String externalId,
+            final LocalDate openingDate, final String hierarchy, final Long parentId, final String parentName) {
+        final OfficeData office = service.retrieveOffice(id);
+
+        assertThat(office).usingRecursiveComparison().isEqualTo(new OfficeData(id, name, nameDecorated,
+                ExternalIdFactory.produce(externalId), openingDate, hierarchy, parentId, parentName, null));
+        assertThat(nativeOffices(id)).singleElement().usingRecursiveComparison().isEqualTo(office);
+    }
+
+    private List<OfficeData> nativeOffices(final Long id) {
+        return jdbcTemplate.query(NATIVE_OFFICE_BY_ID_SQL,
+                (rs, rowNum) -> new OfficeData(rs.getLong("id"), rs.getString("name"), rs.getString("nameDecorated"),
+                        ExternalIdFactory.produce(rs.getString("externalId")), JdbcSupport.getLocalDate(rs, "openingDate"),
+                        rs.getString("hierarchy"), JdbcSupport.getLong(rs, "parentId"), rs.getString("parentName"), null),
+                id);
     }
 
     private List<Long> ids(final String orderBy, final String sortOrder) {
