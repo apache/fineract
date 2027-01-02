@@ -130,7 +130,7 @@ public final class AdHocDataValidator {
         }
         if (this.fromApiJsonHelper.parameterExists(TABLE_FIELDS, element)) {
             final String tableField = this.fromApiJsonHelper.extractStringNamed(TABLE_FIELDS, element);
-            baseDataValidator.reset().parameter(TABLE_FIELDS).value(tableField).notBlank().notExceedingLengthOf(2000);
+            baseDataValidator.reset().parameter(TABLE_FIELDS).value(tableField).notBlank().notExceedingLengthOf(1000);
         }
         if (this.fromApiJsonHelper.parameterExists(EMAIL, element)) {
             final String email = this.fromApiJsonHelper.extractStringNamed(EMAIL, element);
