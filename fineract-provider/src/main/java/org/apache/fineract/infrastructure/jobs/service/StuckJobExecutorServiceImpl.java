@@ -65,7 +65,16 @@ public class StuckJobExecutorServiceImpl implements StuckJobExecutorService {
 
     private void handleStuckTaskletJob(Long stuckJobId) {
         try {
-            jobOperator.restart(getJobExecutionOrFail(stuckJobId));
+            JobExecution jobExecution = getJobExecutionOrFail(stuckJobId);
+            final Duration stuckTimeout = fineractProperties.getJob().getStuckPartitionTimeout();
+            if (jobExecution.getLastUpdated() == null
+                    || !jobExecution.getLastUpdated().isBefore(DateUtils.getLocalDateTimeOfSystem().minus(stuckTimeout))) {
+                log.info("Skipping recovery for tasklet job {} (lastUpdated={}): not stale for more than {}", stuckJobId,
+                        jobExecution.getLastUpdated(), stuckTimeout);
+                return;
+            }
+            JobExecution recoveredExecution = jobOperator.recover(jobExecution);
+            jobOperator.restart(recoveredExecution);
         } catch (Exception e) {
             log.error("Exception while handling stuck job execution {}", stuckJobId, e);
         }
