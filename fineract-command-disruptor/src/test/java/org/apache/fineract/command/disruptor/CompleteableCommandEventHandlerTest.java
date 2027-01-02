@@ -19,6 +19,7 @@
 package org.apache.fineract.command.disruptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -66,12 +67,15 @@ class CompleteableCommandEventHandlerTest {
             ctx.setSkipExecution(true);
         };
         var event = event();
+        var future = event.getFuture();
 
         eventHandler(List.of(answering), List.of(ctx -> calls.add("after")), List.of()).onEvent(event, 0L, true);
 
-        assertEquals("replayed", event.getFuture().get());
+        assertEquals("replayed", future.get());
         assertEquals(0, handled.get());
         assertTrue(calls.isEmpty(), "The after hooks must not run: " + calls);
+        assertNull(event.getContext());
+        assertNull(event.getFuture());
     }
 
     @Test
@@ -83,13 +87,66 @@ class CompleteableCommandEventHandlerTest {
             throw refused;
         };
         var event = event();
+        var future = event.getFuture();
 
         eventHandler(List.of(refusing), List.of(), List.of(ctx -> calls.add("error"))).onEvent(event, 0L, true);
 
-        var thrown = assertThrows(ExecutionException.class, () -> event.getFuture().get());
+        var thrown = assertThrows(ExecutionException.class, future::get);
         assertSame(refused, thrown.getCause());
         assertEquals(List.of("error"), calls);
         assertEquals(0, handled.get());
+        assertNull(event.getContext());
+        assertNull(event.getFuture());
+    }
+
+    @Test
+    void aFailingErrorHookStillCompletesTheFutureExceptionallyWithSuppressedFailure() {
+        var original = new IllegalStateException("handler failed");
+        var hookFailure = new RuntimeException("audit store unavailable");
+        CommandHandlerManager failingHandler = new CommandHandlerManager() {
+
+            @Override
+            public <Q, S> S handle(Command<Q> command) {
+                throw original;
+            }
+        };
+        var event = event();
+        var future = event.getFuture();
+
+        new CompleteableCommandEventHandler(new DefaultCommandHookManager(List.of(), List.of(), List.of(ctx -> {
+            throw hookFailure;
+        })), failingHandler).onEvent(event, 0L, true);
+
+        var thrown = assertThrows(ExecutionException.class, future::get);
+        assertSame(original, thrown.getCause());
+        assertEquals(1, thrown.getCause().getSuppressed().length);
+        assertSame(hookFailure, thrown.getCause().getSuppressed()[0]);
+        assertNull(event.getContext());
+        assertNull(event.getFuture());
+    }
+
+    @Test
+    void anErrorFromTheHandlerCompletesTheFutureExceptionallyAndRethrows() {
+        var fatal = new AssertionError("fatal error");
+        CommandHandlerManager errorHandler = new CommandHandlerManager() {
+
+            @Override
+            public <Q, S> S handle(Command<Q> command) {
+                throw fatal;
+            }
+        };
+        var event = event();
+        var future = event.getFuture();
+        var eventHandler = new CompleteableCommandEventHandler(
+                new DefaultCommandHookManager(List.of(), List.of(), List.of(ctx -> calls.add("error"))), errorHandler);
+
+        var rethrown = assertThrows(AssertionError.class, () -> eventHandler.onEvent(event, 0L, true));
+        assertSame(fatal, rethrown);
+        var thrown = assertThrows(ExecutionException.class, future::get);
+        assertSame(fatal, thrown.getCause());
+        assertTrue(calls.isEmpty(), "Error hooks must not run for JVM Errors: " + calls);
+        assertNull(event.getContext());
+        assertNull(event.getFuture());
     }
 
     private static CommandEvent<DummyRequest, Object> event() {

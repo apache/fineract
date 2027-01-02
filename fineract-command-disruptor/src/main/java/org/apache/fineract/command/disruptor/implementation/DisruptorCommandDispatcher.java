@@ -110,15 +110,18 @@ public class DisruptorCommandDispatcher implements CommandDispatcher, Closeable 
         private final CommandHookManager hookManager;
         private final CommandHandlerManager handlerManager;
 
+        // Identity on purpose: an exception cannot be added as suppressed to itself
+        @SuppressWarnings("ReferenceEquality")
         @Override
         public void onEvent(CommandEvent event, long sequence, boolean endOfBatch) {
             final var ctx = event.getContext();
+            final var future = event.getFuture();
 
             try {
                 hookManager.before(ctx);
 
                 if (ctx.isSkipExecution()) {
-                    event.getFuture().complete(ctx.getResponse());
+                    future.complete(ctx.getResponse());
                 } else {
                     ctx.setHandlerInvoked(true);
 
@@ -129,14 +132,28 @@ public class DisruptorCommandDispatcher implements CommandDispatcher, Closeable 
 
                     hookManager.after(ctx);
 
-                    event.getFuture().complete(ctx.getResponse());
+                    future.complete(ctx.getResponse());
                 }
+            } catch (Error e) {
+                ctx.setError(e);
+                future.completeExceptionally(e);
+                throw e;
             } catch (Exception e) {
                 ctx.setError(e);
 
-                hookManager.error(ctx);
+                try {
+                    hookManager.error(ctx);
+                } catch (Throwable hookError) {
+                    if (hookError != e) {
+                        e.addSuppressed(hookError);
+                    }
+                }
 
-                event.getFuture().completeExceptionally(e);
+                future.completeExceptionally(e);
+            } finally {
+                // Ring buffer slots are reused; release references so completed commands can be GC'd immediately
+                event.setContext(null);
+                event.setFuture(null);
             }
         }
     }
