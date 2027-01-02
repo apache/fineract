@@ -795,7 +795,7 @@ public class LoanAccountDomainServiceJpa implements LoanAccountDomainService {
                 }
                 ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
 
-                if (loan.getStatus().isClosed()) {
+                if (loan.getStatus().isClosed() && !loanCollateralManagement.isReleased()) {
                     loanCollateralManagement.setIsReleased(true);
                     BigDecimal quantity = loanCollateralManagement.getQuantity();
                     clientCollateralManagement.updateQuantity(clientCollateralManagement.getQuantity().add(quantity));

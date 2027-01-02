@@ -39,11 +39,13 @@ public class LoanCollateralManagementWriteServiceImpl implements LoanCollateralM
     public LoanCollateralDeleteResponse deleteLoanCollateral(LoanCollateralDeleteRequest request) {
         final Long id = request.getId();
         final LoanCollateralManagement loanCollateralManagement = this.loanCollateralManagementRepository.findById(id).orElseThrow();
-        ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
-        BigDecimal loanQuantity = loanCollateralManagement.getQuantity();
-        BigDecimal clientQuantity = clientCollateralManagement.getQuantity();
-        clientCollateralManagement.updateQuantity(clientQuantity.add(loanQuantity));
-        this.clientCollateralManagementRepositoryWrapper.saveAndFlush(clientCollateralManagement);
+        if (!loanCollateralManagement.isReleased()) {
+            ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
+            BigDecimal loanQuantity = loanCollateralManagement.getQuantity();
+            BigDecimal clientQuantity = clientCollateralManagement.getQuantity();
+            clientCollateralManagement.updateQuantity(clientQuantity.add(loanQuantity));
+            this.clientCollateralManagementRepositoryWrapper.saveAndFlush(clientCollateralManagement);
+        }
         this.loanCollateralManagementRepository.deleteById(id);
         return LoanCollateralDeleteResponse.builder().resourceId(id).loanId(request.getLoanId()).build();
     }

@@ -448,6 +448,7 @@ public abstract class TestContextKey {
     public static final String WORKING_CAPITAL_LOAN_GET_TRANSACTIONS_RESPONSE = "workingCapitalLoanGetTransactionsResponse";
     public static final String WORKING_CAPITAL_LOAN_ADJUST_BY_DELTA_TRANSACTION_RESPONSE = "workingCapitalLoanAdjustByDeltaTransactionResponse";
     public static final String WORKING_CAPITAL_LOAN_OUTCOME_PREFIX = "workingCapitalLoanOutcome_";
+    public static final String CLIENT_COLLATERAL_ID = "clientCollateralId";
     public static final String CLIENT_IDEMPOTENT_REQUEST = "clientIdempotentRequest";
     public static final String CLIENT_IDEMPOTENT_REQUEST_SECOND = "clientIdempotentRequestSecond";
     public static final String CLIENT_IDEMPOTENT_KEY = "clientIdempotentKey";

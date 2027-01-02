@@ -87,20 +87,24 @@ public class LoanCollateralAssembler {
                         throw new LoanCollateralManagementNotFoundException(id);
                     }
                     final ClientCollateralManagement previousClientCollateral = loanCollateralManagement.getClientCollateralManagement();
+                    // Released collateral was already returned to the client, so none of it is pledged
+                    final BigDecimal pledgedQuantity = loanCollateralManagement.isReleased() ? BigDecimal.ZERO
+                            : loanCollateralManagement.getQuantity();
                     if (adjustClientCollateralQuantity && !previousClientCollateral.getId().equals(clientCollateral.getId())) {
                         updatedClientQuantity = clientCollateral.getQuantity().subtract(quantity);
                         if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
                             throw new InvalidAmountOfCollateralQuantity(quantity);
                         }
-                        previousClientCollateral.updateQuantityAfterLoanClosed(loanCollateralManagement.getQuantity());
+                        previousClientCollateral.updateQuantityAfterLoanClosed(pledgedQuantity);
                         clientCollateral.updateQuantity(updatedClientQuantity);
+                        loanCollateralManagement.setIsReleased(false);
                     } else if (adjustClientCollateralQuantity && loanCollateralManagement.getQuantity().compareTo(quantity) != 0) {
-                        updatedClientQuantity = clientCollateral.getQuantity().add(loanCollateralManagement.getQuantity())
-                                .subtract(quantity);
+                        updatedClientQuantity = clientCollateral.getQuantity().add(pledgedQuantity).subtract(quantity);
                         if (BigDecimal.ZERO.compareTo(updatedClientQuantity) > 0) {
                             throw new InvalidAmountOfCollateralQuantity(quantity);
                         }
                         clientCollateral.updateQuantity(updatedClientQuantity);
+                        loanCollateralManagement.setIsReleased(false);
                     }
                     collateralItems
                             .add(LoanCollateralManagement.fromExisting(clientCollateral, quantity, loanCollateralManagement.getLoanData(),

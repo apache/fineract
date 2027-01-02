@@ -133,6 +133,7 @@ import org.apache.fineract.client.models.PostLoansLoanIdTransactionsResponse;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsTransactionIdRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostLoansRequestChargeData;
+import org.apache.fineract.client.models.PostLoansRequestCollateralData;
 import org.apache.fineract.client.models.PostLoansResponse;
 import org.apache.fineract.client.models.PutLoanProductsProductIdRequest;
 import org.apache.fineract.client.models.PutLoansApprovedAmountRequest;
@@ -4720,6 +4721,11 @@ public class LoanStepDef extends AbstractStepDef {
                     if (withLinkedSavingsAccountId) {
                         loansRequest.setLinkAccountId(testContext().get(TestContextKey.LAST_SAVINGS_ACCOUNT_ID));
                     }
+                }
+                case "client collateral quantity" -> {
+                    final Long clientCollateralId = testContext().get(TestContextKey.CLIENT_COLLATERAL_ID);
+                    loansRequest.collateral(List.of(
+                            new PostLoansRequestCollateralData().clientCollateralId(clientCollateralId).quantity(new BigDecimal(value))));
                 }
                 default -> throw new UnsupportedOperationException(loanData.getFirst().get(i) + " is not covered");
             }
