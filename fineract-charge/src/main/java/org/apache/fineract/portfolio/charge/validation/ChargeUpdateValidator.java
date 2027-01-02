@@ -99,7 +99,12 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
                 && effectiveFeeInterval == null) {
             valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
         }
-
+        
+        if (!effectiveTimeType.isMonthlyFee() && !effectiveTimeType.isWeeklyFee() && request.isFeeFrequencyProvided()
+                    && request.getFeeFrequency() == null && request.isFeeIntervalProvided() && request.getFeeInterval() != null) {
+            valid = violation(context, MSG_PREFIX + "fee-interval.not-supported-without-fee-frequency}", FEE_INTERVAL);
+        }
+        
         if (request.getChargeTimeType() != null && !isOneOf(request.getChargeTimeType(), allChargeTimeValues())) {
             valid = violation(context, MSG_PREFIX + "charge-time-type.invalid}", CHARGE_TIME_TYPE);
         }
