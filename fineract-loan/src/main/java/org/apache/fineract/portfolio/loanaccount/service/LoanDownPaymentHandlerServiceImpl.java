@@ -115,7 +115,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
         }
 
         if (loanTransaction.isInterestWaiver()) {
-            Money totalInterestOutstandingOnLoan = loan.getTotalInterestOutstandingOnLoan();
+            Money totalInterestOutstandingOnLoan = loanBalanceService.getTotalInterestOutstandingOnLoan(loan);
             if (adjustedTransaction != null) {
                 totalInterestOutstandingOnLoan = totalInterestOutstandingOnLoan.plus(adjustedTransaction.getAmount(loan.loanCurrency()));
             }
@@ -178,7 +178,7 @@ public class LoanDownPaymentHandlerServiceImpl implements LoanDownPaymentHandler
         }
 
         if (loan.getLoanProduct().isMultiDisburseLoan()) {
-            final BigDecimal totalDisbursed = loan.getDisbursedAmount();
+            final BigDecimal totalDisbursed = loanBalanceService.getDisbursedAmount(loan);
             final BigDecimal totalPrincipalAdjusted = loan.getSummary().getTotalPrincipalAdjustments();
             final BigDecimal totalCapitalizedIncome = loan.getSummary().getTotalCapitalizedIncome();
             final BigDecimal totalPrincipalCredited = totalDisbursed.add(totalPrincipalAdjusted).add(totalCapitalizedIncome);

@@ -695,7 +695,7 @@ public class LoanClosureWritePlatformServiceImpl implements LoanClosureWritePlat
 
     private void closeDisbursements(final Loan loan, final ScheduleGeneratorDTO scheduleGeneratorDTO) {
         if (loan.isDisbursementAllowed() && loan.atLeastOnceDisbursed()) {
-            loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getDisbursedAmount());
+            loan.getLoanRepaymentScheduleDetail().setPrincipal(loanBalanceService.getDisbursedAmount(loan));
             loanDisbursementService.deactivateDownPaymentFeesOfUndisbursedTranches(loan);
             loan.removeDisbursementDetail();
             if (loan.isCumulativeSchedule()) {

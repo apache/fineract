@@ -93,6 +93,7 @@ import org.apache.fineract.portfolio.loanaccount.exception.LoanDisbursalExceptio
 import org.apache.fineract.portfolio.loanaccount.exception.LoanNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.exception.LoanRepaymentScheduleNotFoundException;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanUtilService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
 import org.jspecify.annotations.NonNull;
@@ -115,6 +116,7 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
     private final CodeValueRepository codeValueRepository;
     private final ConfigurationDomainService configurationDomainService;
     private final BackdatedTransactionValidationService backdatedTransactionValidationService;
+    private final LoanBalanceService loanBalanceService;
 
     private void throwExceptionIfValidationWarningsExist(final List<ApiParameterError> dataValidationErrors) {
         if (!dataValidationErrors.isEmpty()) {
@@ -177,8 +179,8 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
             validateLoanClientIsActive(loan);
             validateLoanGroupIsActive(loan);
 
-            final BigDecimal totalDisbursedAmount = principal != null ? loan.getDisbursedAmount().add(principal)
-                    : loan.getDisbursedAmount();
+            final BigDecimal totalDisbursedAmount = principal != null ? loanBalanceService.getDisbursedAmount(loan).add(principal)
+                    : loanBalanceService.getDisbursedAmount(loan);
             loanDisbursementValidator.compareDisbursedToApprovedOrProposedPrincipal(loan, totalDisbursedAmount);
 
             if (loan.isChargedOff()) {
@@ -807,7 +809,7 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
 
     protected void validateTransactionAmountNotExceedThresholdForMultiDisburseLoan(Loan loan) {
         if (loan.getLoanProduct().isMultiDisburseLoan()) {
-            BigDecimal totalDisbursed = loan.getDisbursedAmount();
+            BigDecimal totalDisbursed = loanBalanceService.getDisbursedAmount(loan);
             BigDecimal totalPrincipalAdjusted = loan.getSummary().getTotalPrincipalAdjustments();
             BigDecimal totalPrincipalCredited = totalDisbursed.add(totalPrincipalAdjusted);
             if (totalPrincipalCredited.compareTo(loan.getSummary().getTotalPrincipalRepaid()) < 0) {
@@ -845,7 +847,7 @@ public class LoanTransactionValidatorImpl implements LoanTransactionValidator {
     public void validateLoanTransactionInterestPaymentWaiverAfterRecalculation(Loan loan) {
         // Payment allocation calculates the new total principal repaid, and it should be validated after recalculation
         if (loan.getLoanProduct().isMultiDisburseLoan()) {
-            BigDecimal totalDisbursed = loan.getDisbursedAmount();
+            BigDecimal totalDisbursed = loanBalanceService.getDisbursedAmount(loan);
             BigDecimal totalPrincipalAdjusted = loan.getSummary().getTotalPrincipalAdjustments();
             BigDecimal totalPrincipalCredited = totalDisbursed.add(totalPrincipalAdjusted);
             if (totalPrincipalCredited.compareTo(loan.getSummary().getTotalPrincipalRepaid()) < 0

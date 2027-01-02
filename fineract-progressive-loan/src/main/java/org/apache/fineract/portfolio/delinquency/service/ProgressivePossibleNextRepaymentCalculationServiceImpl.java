@@ -23,7 +23,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
 import org.apache.fineract.portfolio.loanaccount.domain.ChangedTransactionDetail;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
@@ -33,16 +32,24 @@ import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.Mon
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.AdvancedPaymentScheduleTransactionProcessor;
 import org.apache.fineract.portfolio.loanaccount.domain.transactionprocessor.impl.ProgressiveTransactionCtx;
 import org.apache.fineract.portfolio.loanaccount.service.InterestScheduleModelRepositoryWrapper;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanproduct.calc.data.ProgressiveLoanInterestScheduleModel;
 import org.apache.fineract.portfolio.loanproduct.calc.data.RepaymentPeriod;
 import org.springframework.transaction.annotation.Transactional;
 
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ProgressivePossibleNextRepaymentCalculationServiceImpl extends AbstractPossibleNextRepaymentCalculationService {
 
     protected final InterestScheduleModelRepositoryWrapper interestScheduleModelRepository;
     protected final AdvancedPaymentScheduleTransactionProcessor advancedPaymentScheduleTransactionProcessor;
+
+    public ProgressivePossibleNextRepaymentCalculationServiceImpl(InterestScheduleModelRepositoryWrapper interestScheduleModelRepository,
+            AdvancedPaymentScheduleTransactionProcessor advancedPaymentScheduleTransactionProcessor,
+            LoanBalanceService loanBalanceService) {
+        super(loanBalanceService);
+        this.interestScheduleModelRepository = interestScheduleModelRepository;
+        this.advancedPaymentScheduleTransactionProcessor = advancedPaymentScheduleTransactionProcessor;
+    }
 
     @Override
     public BigDecimal calculateInterestRecalculationFutureOutstandingValue(Loan loan, LocalDate nextPaymentDueDate,

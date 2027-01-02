@@ -47,6 +47,7 @@ import org.apache.fineract.portfolio.delinquency.validator.DelinquencyRangeParse
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanTransactionReadService;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -67,12 +68,13 @@ public class DelinquencyConfiguration {
             LoanDelinquencyActionRepository loanDelinquencyActionRepository,
             DelinquencyEffectivePauseHelper delinquencyEffectivePauseHelper, ConfigurationDomainService configurationDomainService,
             LoanTransactionRepository loanTransactionRepository,
-            PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationService) {
+            PossibleNextRepaymentCalculationServiceDiscovery possibleNextRepaymentCalculationService,
+            LoanBalanceService loanBalanceService) {
         return new DelinquencyReadPlatformServiceImpl(repositoryRange, repositoryBucket, minimumPaymentPeriodAndRuleRepository,
                 repositoryLoanDelinquencyTagHistory, mapperRange, mapperBucket, mapperLoanDelinquencyTagHistory, loanRepository,
                 loanDelinquencyDomainService, repositoryLoanInstallmentDelinquencyTag, loanDelinquencyActionRepository,
                 delinquencyEffectivePauseHelper, configurationDomainService, loanTransactionRepository,
-                possibleNextRepaymentCalculationService);
+                possibleNextRepaymentCalculationService, loanBalanceService);
     }
 
     @Bean

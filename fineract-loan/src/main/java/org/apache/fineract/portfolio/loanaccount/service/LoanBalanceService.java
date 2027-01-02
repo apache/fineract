@@ -53,7 +53,7 @@ public class LoanBalanceService {
     private final FlushModeHandler flushModeHandler;
 
     public Money calculateTotalOverpayment(final Loan loan) {
-        Money totalPaidInRepayments = loan.getTotalPaidInRepayments();
+        Money totalPaidInRepayments = getTotalPaidInRepayments(loan);
 
         final MonetaryCurrency currency = loan.getCurrency();
         Money cumulativeTotalPaidOnInstallments = Money.zero(currency);
@@ -227,7 +227,7 @@ public class LoanBalanceService {
                 charge.resetToOriginal(loan.getCurrency());
             }
         }
-        loan.getLoanRepaymentScheduleDetail().setPrincipal(loan.getDisbursedAmount().subtract(disbursementDetail.getPrincipal()));
+        loan.getLoanRepaymentScheduleDetail().setPrincipal(getDisbursedAmount(loan).subtract(disbursementDetail.getPrincipal()));
         disbursementDetail.updateActualDisbursementDate(null);
         disbursementDetail.reverse();
         updateLoanSummaryDerivedFields(loan);
@@ -397,6 +397,54 @@ public class LoanBalanceService {
             return BigDecimal.ZERO;
         }
         return interest.multiply(BigDecimal.valueOf(days)).divide(BigDecimal.valueOf(daysInPeriod), MoneyHelper.getMathContext());
+    }
+
+    public Money getTotalPaidInRepayments(final Loan loan) {
+        Money cumulativePaid = Money.zero(loan.getCurrency());
+
+        for (final LoanTransaction repayment : loan.getLoanTransactions()) {
+            if (repayment.isRepaymentLikeType() && !repayment.isReversed()) {
+                cumulativePaid = cumulativePaid.plus(repayment.getAmount(loan.getCurrency()));
+            }
+        }
+        return cumulativePaid;
+    }
+
+    public Money getTotalPrincipalOutstandingUntil(final Loan loan, LocalDate date) {
+        return loan.getRepaymentScheduleInstallments().stream()
+                .filter(installment -> installment.getDueDate().isBefore(date) || installment.getDueDate().isEqual(date))
+                .map(installment -> installment.getPrincipalOutstanding(loan.getCurrency()))
+                .reduce(Money.zero(loan.getCurrency()), Money::add);
+
+    }
+
+    public Money getTotalInterestOutstandingOnLoan(final Loan loan) {
+        Money cumulativeInterest = Money.zero(loan.getCurrency());
+
+        List<LoanRepaymentScheduleInstallment> installments = loan.getRepaymentScheduleInstallments();
+        for (final LoanRepaymentScheduleInstallment scheduledRepayment : installments) {
+            cumulativeInterest = cumulativeInterest.plus(scheduledRepayment.getInterestOutstanding(loan.getCurrency()));
+        }
+
+        return cumulativeInterest;
+    }
+
+    public BigDecimal getDisbursedAmount(Loan loan) {
+        BigDecimal principal = BigDecimal.ZERO;
+        if (loan.isMultiDisburmentLoan()) {
+            for (LoanDisbursementDetails disbursementDetail : loan.getDisbursementDetails()) {
+                if (disbursementDetail.actualDisbursementDate() != null) {
+                    principal = principal.add(disbursementDetail.getPrincipal());
+                }
+            }
+            return principal;
+        } else {
+            if (loan.getActualDisbursementDate() == null) {
+                return BigDecimal.ZERO;
+            } else {
+                return loan.getNetDisbursalAmount();
+            }
+        }
     }
 
 }
