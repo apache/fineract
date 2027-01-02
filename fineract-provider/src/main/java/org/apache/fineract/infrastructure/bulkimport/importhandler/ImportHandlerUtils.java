@@ -234,12 +234,26 @@ public final class ImportHandlerUtils {
         }
     }
 
-    private static Integer parseInt(String text, int colIndex, Row row) {
+    private static Integer parseInt(String text, int colIndex, Row row, boolean exact) {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException ex) {
-            throw notANumber(colIndex, row, ex);
+            throw exact ? notAnInteger(colIndex, row, ex) : notANumber(colIndex, row, ex);
         }
+    }
+
+    private static int numericInt(double value, int colIndex, Row row, boolean exact) {
+        if (exact && (!Double.isFinite(value) || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE || value != Math.rint(value))) {
+            throw notAnInteger(colIndex, row, null);
+        }
+        return (int) value;
+    }
+
+    private static CellNotANumberException notAnInteger(int colIndex, Row row, NumberFormatException cause) {
+        CellNotANumberException exception = new CellNotANumberException(
+                columnLabel(colIndex, row) + " must be a whole number between " + Integer.MIN_VALUE + " and " + Integer.MAX_VALUE);
+        exception.initCause(cause);
+        return exception;
     }
 
     private static Double parseDouble(String text, int colIndex, Row row) {
@@ -535,6 +549,14 @@ public final class ImportHandlerUtils {
     }
 
     public static Integer readAsInt(int colIndex, Row row) {
+        return readAsInt(colIndex, row, false);
+    }
+
+    public static Integer readAsExactInt(int colIndex, Row row) {
+        return readAsInt(colIndex, row, true);
+    }
+
+    private static Integer readAsInt(int colIndex, Row row, boolean exact) {
         Cell c = row.getCell(colIndex);
         if (c == null || c.getCellType() == CellType.BLANK) {
             return null;
@@ -548,10 +570,10 @@ public final class ImportHandlerUtils {
                         if (value.getCellType() == CellType.BLANK) {
                             return null;
                         } else if (value.getCellType() == CellType.NUMERIC) {
-                            return ((Double) value.getNumberValue()).intValue();
+                            return numericInt(value.getNumberValue(), colIndex, row, exact);
                         } else if (value.getCellType() == CellType.STRING) {
                             String str = value.getStringValue();
-                            return StringUtils.isBlank(str) ? null : parseInt(str.trim(), colIndex, row);
+                            return StringUtils.isBlank(str) ? null : parseInt(str.trim(), colIndex, row, exact);
                         }
                     }
                 } catch (NumberFormatException e) {
@@ -562,22 +584,22 @@ public final class ImportHandlerUtils {
             }
             CellType cachedType = c.getCachedFormulaResultType();
             if (cachedType == CellType.NUMERIC) {
-                return ((Double) c.getNumericCellValue()).intValue();
+                return numericInt(c.getNumericCellValue(), colIndex, row, exact);
             } else if (cachedType == CellType.STRING) {
                 String val = c.getStringCellValue().trim();
-                return StringUtils.isBlank(val) ? null : parseInt(val, colIndex, row);
+                return StringUtils.isBlank(val) ? null : parseInt(val, colIndex, row, exact);
             } else if (cachedType == CellType.BLANK) {
                 return null;
             }
             return null;
         } else if (c.getCellType() == CellType.NUMERIC) {
-            return ((Double) c.getNumericCellValue()).intValue();
+            return numericInt(c.getNumericCellValue(), colIndex, row, exact);
         } else if (c.getCellType() == CellType.STRING) {
             String text = c.getStringCellValue().trim();
             if (StringUtils.isBlank(text)) {
                 return null;
             }
-            return parseInt(text, colIndex, row);
+            return parseInt(text, colIndex, row, exact);
         } else {
             return null;
         }
