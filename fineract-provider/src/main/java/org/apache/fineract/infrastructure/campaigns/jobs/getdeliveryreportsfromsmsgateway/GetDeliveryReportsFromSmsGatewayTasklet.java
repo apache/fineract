@@ -21,12 +21,12 @@ package org.apache.fineract.infrastructure.campaigns.jobs.getdeliveryreportsfrom
 import com.google.gson.Gson;
 import java.net.URI;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fineract.infrastructure.campaigns.helper.SmsConfigUtils;
-import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.sms.data.SmsMessageDeliveryReportData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessage;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageRepository;
@@ -53,60 +53,69 @@ public class GetDeliveryReportsFromSmsGatewayTasklet implements Tasklet {
 
     @Override
     public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
-        int page = 0;
-        int totalRecords;
-        Integer limit = 200;
-        do {
-            Page<Long> smsMessageInternalIds = smsReadPlatformService.retrieveAllWaitingForDeliveryReport(limit);
+        Long lastId = null;
+        final int limit = 200;
+        while (true) {
+            List<Long> pageItems = smsReadPlatformService.retrieveAllWaitingForDeliveryReport(limit, lastId);
+            if (CollectionUtils.isEmpty(pageItems)) {
+                break;
+            }
+            Collection<SmsMessageDeliveryReportData> smsMessageDeliveryReportDataCollection;
             try {
-                if (!CollectionUtils.isEmpty(smsMessageInternalIds.getPageItems())) {
-                    Map<String, Object> hostConfig = smsConfigUtils.getMessageGateWayRequestURI("sms/report",
-                            new Gson().toJson(smsMessageInternalIds.getPageItems()));
-                    URI uri = (URI) hostConfig.get("uri");
-                    HttpEntity<?> entity = (HttpEntity<?>) hostConfig.get("entity");
-                    ResponseEntity<Collection<SmsMessageDeliveryReportData>> responseOne = restTemplate.exchange(uri, HttpMethod.POST,
-                            entity, new ParameterizedTypeReference<>() {});
+                Map<String, Object> hostConfig = smsConfigUtils.getMessageGateWayRequestURI("sms/report", new Gson().toJson(pageItems));
+                URI uri = (URI) hostConfig.get("uri");
+                HttpEntity<?> entity = (HttpEntity<?>) hostConfig.get("entity");
+                ResponseEntity<Collection<SmsMessageDeliveryReportData>> responseOne = restTemplate.exchange(uri, HttpMethod.POST, entity,
+                        new ParameterizedTypeReference<>() {});
+                smsMessageDeliveryReportDataCollection = responseOne.getBody();
+            } catch (Exception e) {
+                log.error("Error occurred.", e);
+                break;
+            }
 
-                    Collection<SmsMessageDeliveryReportData> smsMessageDeliveryReportDataCollection = responseOne.getBody();
-                    if (!CollectionUtils.isEmpty(smsMessageDeliveryReportDataCollection)) {
-                        for (SmsMessageDeliveryReportData smsMessageDeliveryReportData : smsMessageDeliveryReportDataCollection) {
-                            Integer deliveryStatus = smsMessageDeliveryReportData.getDeliveryStatus();
+            if (!CollectionUtils.isEmpty(smsMessageDeliveryReportDataCollection)) {
+                for (SmsMessageDeliveryReportData smsMessageDeliveryReportData : smsMessageDeliveryReportDataCollection) {
+                    try {
+                        Integer deliveryStatus = smsMessageDeliveryReportData.getDeliveryStatus();
 
-                            if (!smsMessageDeliveryReportData.getHasError() && deliveryStatus != 100) {
-                                SmsMessage smsMessage = smsMessageRepository.findById(smsMessageDeliveryReportData.getId()).orElse(null);
-                                Integer statusType = switch (deliveryStatus) {
-                                    case 0 -> SmsMessageStatusType.INVALID.getValue();
-                                    case 150 -> SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue();
-                                    case 200 -> SmsMessageStatusType.SENT.getValue();
-                                    case 300 -> SmsMessageStatusType.DELIVERED.getValue();
-                                    case 400 -> SmsMessageStatusType.FAILED.getValue();
-                                    default -> smsMessage.getStatusType();
-                                };
+                        if (!smsMessageDeliveryReportData.getHasError() && deliveryStatus != 100) {
+                            SmsMessage smsMessage = smsMessageRepository.findById(smsMessageDeliveryReportData.getId()).orElse(null);
+                            if (smsMessage == null) {
+                                log.warn("SMS message with id {} not found when processing delivery report",
+                                        smsMessageDeliveryReportData.getId());
+                                continue;
+                            }
+                            Integer statusType = switch (deliveryStatus) {
+                                case 0 -> SmsMessageStatusType.INVALID.getValue();
+                                case 150 -> SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue();
+                                case 200 -> SmsMessageStatusType.SENT.getValue();
+                                case 300 -> SmsMessageStatusType.DELIVERED.getValue();
+                                case 400 -> SmsMessageStatusType.FAILED.getValue();
+                                default -> smsMessage.getStatusType();
+                            };
 
-                                boolean statusChanged = !statusType.equals(smsMessage.getStatusType());
-                                smsMessage.setStatusType(statusType);
-                                smsMessage.setExternalId(smsMessageDeliveryReportData.getExternalId());
-                                smsMessageRepository.save(smsMessage);
+                            boolean statusChanged = !statusType.equals(smsMessage.getStatusType());
+                            smsMessage.setStatusType(statusType);
+                            smsMessage.setExternalId(smsMessageDeliveryReportData.getExternalId());
+                            smsMessageRepository.save(smsMessage);
 
-                                if (statusChanged) {
-                                    log.debug("Status of SMS message id: {} successfully changed to {}", smsMessage.getId(), statusType);
-                                }
+                            if (statusChanged) {
+                                log.debug("Status of SMS message id: {} successfully changed to {}", smsMessage.getId(), statusType);
                             }
                         }
-                    }
-                    if (!CollectionUtils.isEmpty(smsMessageDeliveryReportDataCollection)) {
-                        log.debug("{} delivery report(s) successfully received from the intermediate gateway - sms",
-                                smsMessageDeliveryReportDataCollection.size());
+                    } catch (Exception e) {
+                        log.error("Error processing delivery report for SMS message id: {}",
+                                smsMessageDeliveryReportData != null ? smsMessageDeliveryReportData.getId() : null, e);
                     }
                 }
+                log.debug("{} delivery report(s) successfully received from the intermediate gateway - sms",
+                        smsMessageDeliveryReportDataCollection.size());
             }
-
-            catch (Exception e) {
-                log.error("Error occurred.", e);
+            if (pageItems.size() < limit) {
+                break;
             }
-            page++;
-            totalRecords = smsMessageInternalIds.getTotalFilteredRecords();
-        } while (page < totalRecords);
+            lastId = pageItems.getLast();
+        }
         return RepeatStatus.FINISHED;
     }
 }
