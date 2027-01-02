@@ -33,6 +33,7 @@ public enum DefaultJob implements Job {
     JOURNAL_ENTRY_AGGREGATION("Journal Entry Aggregation", "JRNL_AGG"), //
     RETAINED_EARNING("Retained Earning Job", "RE_ERNG"), //
     POST_DIVIDENDS_FOR_SHARES("Post Dividends For Shares", "SH_PDIV"), //
+    UPDATE_DEPOSIT_ACCOUNTS_MATURITY_DETAILS("Update Deposit Accounts Maturity details", "SA_MATD"), //
     UPDATE_SAVINGS_DORMANT_ACCOUNTS("Update Savings Dormant Accounts", "SA_UDOR"), //
     UPDATE_NON_PERFORMING_ASSETS("Update Non Performing Assets", "LA_UNPA"); //
 

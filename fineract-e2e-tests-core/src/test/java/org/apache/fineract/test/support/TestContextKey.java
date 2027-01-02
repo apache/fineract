@@ -276,6 +276,8 @@ public abstract class TestContextKey {
     public static final String FIXED_DEPOSIT_ACCOUNT_APPROVE_RESPONSE = "fixedDepositAccountApproveResponse";
     public static final String FIXED_DEPOSIT_ACCOUNT_ACTIVATE_RESPONSE = "fixedDepositAccountActivateResponse";
     public static final String FIXED_DEPOSIT_ACCOUNT_TRANSACTION_ID = "fixedDepositAccountTransactionId";
+    public static final String RECURRING_DEPOSIT_PRODUCT_ID = "recurringDepositProductId";
+    public static final String RECURRING_DEPOSIT_ACCOUNT_ID = "recurringDepositAccountId";
     public static final String LOAN_FRAUD_MODIFY_RESPONSE = "loanFraudModifyResponse";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_EUR = "defaultSavingsProductCreateResponseEur";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_USD = "defaultSavingsProductCreateResponseUsd";
