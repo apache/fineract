@@ -30,6 +30,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.querydsl.core.Tuple;
@@ -110,6 +111,20 @@ public class CodeValueReadPlatformServiceTest {
     void retrieveCodeValueThrowsValueNotFound() {
         givenRows();
         assertThrows(CodeValueNotFoundException.class, () -> service.retrieveCodeValue(1L));
+    }
+
+    @Test
+    void retrieveCodeValueRejectsNullAndOutOfIntRangeWithoutQuerying() {
+        assertThrows(CodeValueNotFoundException.class, () -> service.retrieveCodeValue(null));
+        assertThrows(CodeValueNotFoundException.class, () -> service.retrieveCodeValue(4294967297L));
+        verifyNoInteractions(queryFactory);
+    }
+
+    @Test
+    void retrieveAllCodeValuesReturnsEmptyListForNullAndOutOfIntRangeWithoutQuerying() {
+        assertTrue(service.retrieveAllCodeValues((Long) null).isEmpty());
+        assertTrue(service.retrieveAllCodeValues(4294967297L).isEmpty());
+        verifyNoInteractions(queryFactory);
     }
 
     @Test

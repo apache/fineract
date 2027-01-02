@@ -90,6 +90,9 @@ public class EmailCampaignReadPlatformServiceImpl implements EmailCampaignReadPl
      *            the report to retrieve, or {@code null} to retrieve all email business rules
      */
     private Collection<EmailBusinessRulesData> retrieveBusinessRules(final Long reportId) {
+        if (reportId != null && (reportId < Integer.MIN_VALUE || reportId > Integer.MAX_VALUE)) {
+            return List.of();
+        }
         final String searchType = "Email";
         final QStretchyReport report = new QStretchyReport("sr");
         final QStretchyReportParameter reportParameter = new QStretchyReportParameter("srp");

@@ -63,6 +63,10 @@ public class CodeReadPlatformServiceImpl implements CodeReadPlatformService {
     public CodeData retrieveCode(final Long codeId) {
         this.context.authenticatedUser();
 
+        if (codeId == null || codeId < Integer.MIN_VALUE || codeId > Integer.MAX_VALUE) {
+            throw new CodeNotFoundException(codeId);
+        }
+
         final Tuple row = this.queryFactory.select(mCode.id, mCode.codeName, mCode.isSystemDefined) //
                 .from(mCode) //
                 .where(mCode.id.eq(codeId.intValue())) //

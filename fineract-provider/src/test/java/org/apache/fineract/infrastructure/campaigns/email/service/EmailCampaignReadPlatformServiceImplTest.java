@@ -449,6 +449,14 @@ class EmailCampaignReadPlatformServiceImplTest {
         assertEquals(EXPECTED_SQL_RETRIEVE_ONE, executedSql.get(0));
     }
 
+    @Test
+    void retrieveOneTemplateRejectsOutOfIntRangeWithoutQuerying() throws SQLException {
+        final EmailCampaignReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        assertThrows(EmailBusinessRuleNotFound.class, () -> service.retrieveOneTemplate(4294967297L));
+        assertTrue(executedSql.isEmpty());
+    }
+
     /**
      * A retrieveOne row, in the column order of the shared campaign query.
      */
