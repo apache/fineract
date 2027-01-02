@@ -21,6 +21,8 @@ package org.apache.fineract.test.stepdef.share;
 import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
+import java.util.Map;
+import org.apache.fineract.client.models.AccountRequest;
 import org.apache.fineract.client.models.PostAccountsTypeAccountIdResponse;
 
 /**
@@ -35,6 +37,13 @@ public interface ShareAccountCommandsApi {
 
     @RequestLine("POST /v1/accounts/share/{accountId}?command=redeemshares")
     PostAccountsTypeAccountIdResponse redeemShares(@Param("accountId") Long accountId, ShareCountRequest request);
+
+    /**
+     * Changes a share application. The generated request has no external id, and the generated response cannot read the
+     * text that the server returns for a changed {@code requestedShares}.
+     */
+    @RequestLine("PUT /v1/accounts/share/{accountId}")
+    Map<String, Object> updateShareAccount(@Param("accountId") Long accountId, AccountRequest request);
 
     record ShareCountRequest(String requestedDate, Long requestedShares, String dateFormat, String locale) {
     }

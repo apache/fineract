@@ -67,13 +67,14 @@ public class ShareAccountTransactionStepDef extends AbstractStepDef {
     public void createCashBasedShareProduct() {
         glAccounts = Map.of("Share reference", createGLAccount(GLAType.ASSET), //
                 "Share suspense", createGLAccount(GLAType.LIABILITY), //
-                "Share equity", createGLAccount(GLAType.EQUITY));
+                "Share equity", createGLAccount(GLAType.EQUITY), //
+                "Fee income", createGLAccount(GLAType.INCOME));
         PostProductsTypeRequest request = shareProduct()//
                 .accountingRule(AccountingRule.CASH_BASED.value)//
                 .shareReferenceId(glAccounts.get("Share reference"))//
                 .shareSuspenseId(glAccounts.get("Share suspense"))//
                 .shareEquityId(glAccounts.get("Share equity"))//
-                .incomeFromFeeAccountId(createGLAccount(GLAType.INCOME));
+                .incomeFromFeeAccountId(glAccounts.get("Fee income"));
         Long productId = ok(() -> fineractClient.products().createShareProduct(SHARE, request)).getResourceId();
         testContext().set(TestContextKey.SHARE_PRODUCT_ID, productId);
     }
