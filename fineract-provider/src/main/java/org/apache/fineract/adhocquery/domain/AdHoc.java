@@ -44,7 +44,7 @@ public class AdHoc extends AbstractAuditableCustom {
     @Column(name = "table_name", length = 100)
     private String tableName;
 
-    @Column(name = "table_fields", length = 2000)
+    @Column(name = "table_fields", length = 1000)
     private String tableFields;
 
     @Column(name = "email", length = 500)
