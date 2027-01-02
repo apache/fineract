@@ -21,6 +21,7 @@ package org.apache.fineract.adhocquery.service;
 import com.google.gson.JsonElement;
 import com.google.gson.reflect.TypeToken;
 import java.lang.reflect.Type;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -96,7 +97,8 @@ public final class AdHocDataValidator {
 
         final Long reportRunEvery = this.fromApiJsonHelper.extractLongNamed(REPORT_RUN_EVERY, element);
         if (reportRunEvery != null) {
-            baseDataValidator.reset().parameter(REPORT_RUN_EVERY).value(reportRunEvery).integerGreaterThanZero();
+            baseDataValidator.reset().parameter(REPORT_RUN_EVERY).value(reportRunEvery).longGreaterThanZero()
+                    .notGreaterThanMax(BigDecimal.valueOf(Integer.MAX_VALUE));
         }
 
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
@@ -143,7 +145,8 @@ public final class AdHocDataValidator {
         }
         if (this.fromApiJsonHelper.parameterExists(REPORT_RUN_EVERY, element)) {
             final Long reportRunEvery = this.fromApiJsonHelper.extractLongNamed(REPORT_RUN_EVERY, element);
-            baseDataValidator.reset().parameter(REPORT_RUN_EVERY).value(reportRunEvery).integerGreaterThanZero();
+            baseDataValidator.reset().parameter(REPORT_RUN_EVERY).value(reportRunEvery).longGreaterThanZero()
+                    .notGreaterThanMax(BigDecimal.valueOf(Integer.MAX_VALUE));
         }
         /*
          * if (this.fromApiJsonHelper.parameterExists("isActive", element)) { final Integer isActive =

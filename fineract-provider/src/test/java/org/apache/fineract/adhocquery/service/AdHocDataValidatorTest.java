@@ -102,7 +102,59 @@ class AdHocDataValidatorTest {
         final PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
                 () -> validator.validateForUpdate(json));
 
-        assertTrue(
-                ex.getErrors().stream().anyMatch(error -> AdHocDataValidator.REPORT_RUN_EVERY.equals(error.getParameterName())));
+        assertTrue(ex.getErrors().stream()
+                .anyMatch(error -> AdHocDataValidator.REPORT_RUN_EVERY.equals(error.getParameterName())));
+    }
+
+    @Test
+    void validateForCreate_shouldAcceptMaxIntegerReportRunEvery() {
+        final String json = """
+                {
+                  "name": "Test query",
+                  "query": "SELECT id FROM m_client",
+                  "tableName": "m_client",
+                  "tableFields": "id",
+                  "reportRunFrequency": 5,
+                  "reportRunEvery": 2147483647
+                }
+                """;
+
+        assertDoesNotThrow(() -> validator.validateForCreate(json));
+    }
+
+    @Test
+    void validateForCreate_shouldRejectReportRunEveryAboveMaxInteger() {
+        final String json = """
+                {
+                  "name": "Test query",
+                  "query": "SELECT id FROM m_client",
+                  "tableName": "m_client",
+                  "tableFields": "id",
+                  "reportRunFrequency": 5,
+                  "reportRunEvery": 2147483648
+                }
+                """;
+
+        final PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateForCreate(json));
+
+        assertTrue(ex.getErrors().stream()
+                .anyMatch(error -> AdHocDataValidator.REPORT_RUN_EVERY.equals(error.getParameterName())));
+    }
+
+    @Test
+    void validateForUpdate_shouldRejectReportRunEveryAboveMaxInteger() {
+        final String json = """
+                {
+                  "reportRunFrequency": 5,
+                  "reportRunEvery": 2147483648
+                }
+                """;
+
+        final PlatformApiDataValidationException ex = assertThrows(PlatformApiDataValidationException.class,
+                () -> validator.validateForUpdate(json));
+
+        assertTrue(ex.getErrors().stream()
+                .anyMatch(error -> AdHocDataValidator.REPORT_RUN_EVERY.equals(error.getParameterName())));
     }
 }
