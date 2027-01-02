@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import com.querydsl.sql.SQLBindings;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -61,6 +63,14 @@ import org.apache.fineract.portfolio.client.exception.ClientNotFoundException;
 import org.apache.fineract.portfolio.client.mapper.ClientMapper;
 import org.apache.fineract.portfolio.collateralmanagement.service.ClientCollateralReadService;
 import org.apache.fineract.portfolio.group.data.GroupGeneralData;
+import org.apache.fineract.query.QMAppuser;
+import org.apache.fineract.query.QMClient;
+import org.apache.fineract.query.QMClientNonPerson;
+import org.apache.fineract.query.QMCodeValue;
+import org.apache.fineract.query.QMGroupClient;
+import org.apache.fineract.query.QMOffice;
+import org.apache.fineract.query.QMSavingsProduct;
+import org.apache.fineract.query.QMStaff;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,6 +84,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClientReadPlatformServiceImpl implements ClientReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final SQLQueryFactory queryFactory;
     private final PlatformSecurityContext context;
     private final CodeValueReadPlatformService codeValueReadPlatformService;
     // data mappers
@@ -299,9 +310,61 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
         final String hierarchy = currentUser.getOffice().getHierarchy();
         final String hierarchySearchString = hierarchy + "%";
 
-        final String sql = "select " + this.membersOfGroupMapper.schema() + " where o.hierarchy like ? and pgc.group_id = ?";
+        if (groupId == null) {
+            return Collections.emptyList();
+        }
 
-        return this.jdbcTemplate.query(sql, this.membersOfGroupMapper, hierarchySearchString, groupId); // NOSONAR
+        final QMClient client = new QMClient("client");
+        final QMOffice office = new QMOffice("office");
+        final QMClientNonPerson nonPerson = new QMClientNonPerson("nonPerson");
+        final QMGroupClient membership = new QMGroupClient("membership");
+        final QMStaff staff = new QMStaff("staff");
+        final QMSavingsProduct savingsProduct = new QMSavingsProduct("savingsProduct");
+        final QMOffice transferOffice = new QMOffice("transferOffice");
+        final QMAppuser submitter = new QMAppuser("submitter");
+        final QMAppuser activator = new QMAppuser("activator");
+        final QMAppuser closer = new QMAppuser("closer");
+        final QMCodeValue gender = new QMCodeValue("gender");
+        final QMCodeValue clientType = new QMCodeValue("clientType");
+        final QMCodeValue classification = new QMCodeValue("classification");
+        final QMCodeValue subStatus = new QMCodeValue("subStatus");
+        final QMCodeValue constitution = new QMCodeValue("constitution");
+        final QMCodeValue mainBusinessLine = new QMCodeValue("mainBusinessLine");
+
+        final SQLBindings bindings = this.queryFactory
+                .select(client.id.as("id"), client.accountNo.as("accountNo"), client.externalId.as("externalId"),
+                        client.statusEnum.as("statusEnum"), client.subStatus.as("subStatus"), subStatus.codeValue.as("subStatusValue"),
+                        subStatus.codeDescription.as("subStatusDesc"), client.officeId.as("officeId"), office.name.as("officeName"),
+                        client.transferToOfficeId.as("transferToOfficeId"), transferOffice.name.as("transferToOfficeName"),
+                        client.firstname.as("firstname"), client.middlename.as("middlename"), client.lastname.as("lastname"),
+                        client.fullname.as("fullname"), client.displayName.as("displayName"), client.mobileNo.as("mobileNo"),
+                        client.isStaff.as("isStaff"), client.emailAddress.as("emailAddress"), client.dateOfBirth.as("dateOfBirth"),
+                        client.genderCvId.as("genderId"), gender.codeValue.as("genderValue"), client.clientTypeCvId.as("clienttypeId"),
+                        clientType.codeValue.as("clienttypeValue"), client.clientClassificationCvId.as("classificationId"),
+                        classification.codeValue.as("classificationValue"), client.legalFormEnum.as("legalFormEnum"),
+                        client.activationDate.as("activationDate"), client.imageId.as("imageId"), client.staffId.as("staffId"),
+                        staff.displayName.as("staffName"), client.defaultSavingsProduct.as("savingsProductId"),
+                        savingsProduct.name.as("savingsProductName"), client.defaultSavingsAccount.as("savingsAccountId"),
+                        client.submittedonDate.as("submittedOnDate"), submitter.username.as("submittedByUsername"),
+                        submitter.firstname.as("submittedByFirstname"), submitter.lastname.as("submittedByLastname"),
+                        client.closedonDate.as("closedOnDate"), closer.username.as("closedByUsername"),
+                        closer.firstname.as("closedByFirstname"), closer.lastname.as("closedByLastname"),
+                        activator.username.as("activatedByUsername"), activator.firstname.as("activatedByFirstname"),
+                        activator.lastname.as("activatedByLastname"), nonPerson.constitutionCvId.as("constitutionId"),
+                        constitution.codeValue.as("constitutionValue"), nonPerson.incorpNo.as("incorpNo"),
+                        nonPerson.incorpValidityTill.as("incorpValidityTill"), nonPerson.mainBusinessLineCvId.as("mainBusinessLineId"),
+                        mainBusinessLine.codeValue.as("mainBusinessLineValue"), nonPerson.remarks.as("remarks"))
+                .from(client).innerJoin(office).on(office.id.eq(client.officeId)).leftJoin(nonPerson).on(nonPerson.clientId.eq(client.id))
+                .innerJoin(membership).on(membership.clientId.eq(client.id)).leftJoin(staff).on(staff.id.eq(client.staffId))
+                .leftJoin(savingsProduct).on(savingsProduct.id.eq(client.defaultSavingsProduct)).leftJoin(transferOffice)
+                .on(transferOffice.id.eq(client.transferToOfficeId)).leftJoin(submitter).on(submitter.id.eq(client.createdBy))
+                .leftJoin(activator).on(activator.id.eq(client.activatedonUserid)).leftJoin(closer).on(closer.id.eq(client.closedonUserid))
+                .leftJoin(gender).on(gender.id.eq(client.genderCvId)).leftJoin(clientType).on(clientType.id.eq(client.clientTypeCvId))
+                .leftJoin(classification).on(classification.id.eq(client.clientClassificationCvId)).leftJoin(subStatus)
+                .on(subStatus.id.eq(client.subStatus)).leftJoin(constitution).on(constitution.id.eq(nonPerson.constitutionCvId))
+                .leftJoin(mainBusinessLine).on(mainBusinessLine.id.eq(nonPerson.mainBusinessLineCvId))
+                .where(office.hierarchy.like(hierarchySearchString), membership.groupId.eq(groupId)).getSQL();
+        return this.jdbcTemplate.query(bindings.getSQL(), this.membersOfGroupMapper, bindings.getNullFriendlyBindings().toArray());
     }
 
     @Override
