@@ -18,12 +18,10 @@
  */
 package org.apache.fineract.infrastructure.cache.service;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.infrastructure.cache.CacheApiConstants;
@@ -139,16 +137,12 @@ public class RuntimeDelegatingCacheManager implements CacheManager, Initializing
         return changes;
     }
 
-    @SuppressFBWarnings(value = "DCN_NULLPOINTER_EXCEPTION", justification = "TODO: fix this!")
     private void clearEhCache() {
         Iterable<String> cacheNames = ehCacheManager.getCacheNames();
         for (String cacheName : cacheNames) {
-            try {
-                if (Objects.nonNull(ehCacheManager.getCache(cacheName))) {
-                    Objects.requireNonNull(ehCacheManager.getCache(cacheName)).clear();
-                }
-            } catch (NullPointerException npe) {
-                log.warn("NullPointerException occurred", npe);
+            Cache cache = ehCacheManager.getCache(cacheName);
+            if (cache != null) {
+                cache.clear();
             }
         }
     }
