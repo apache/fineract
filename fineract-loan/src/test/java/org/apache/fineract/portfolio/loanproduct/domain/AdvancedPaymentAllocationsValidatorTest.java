@@ -63,6 +63,16 @@ class AdvancedPaymentAllocationsValidatorTest {
     }
 
     @Test
+    public void testPaymentAllocationsValidationThrowsErrorWhenRuleIsNull() {
+        ArrayList<Pair<Integer, PaymentAllocationType>> pairs = new ArrayList<>(createPaymentAllocationTypeList().subList(0, 11));
+        pairs.add(Pair.of(12, null));
+        PlatformApiDataValidationException validationException = assertThrows(PlatformApiDataValidationException.class,
+                () -> underTest.validatePairOfOrderAndPaymentAllocationType(pairs));
+        assertPlatformException("Payment allocation rule must be a valid payment allocation type",
+                "advanced-payment-strategy.invalid.payment.allocation.rule", validationException);
+    }
+
+    @Test
     public void testPaymentAllocationsValidationThrowsErrorWhenOrderIsNotInRange() {
         List<Pair<Integer, PaymentAllocationType>> pairs = createPaymentAllocationTypeList().stream()
                 .map(p -> Pair.of(p.getLeft() + 1, p.getRight())).toList();

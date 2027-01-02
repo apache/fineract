@@ -61,6 +61,16 @@ public class CreditAllocationsValidatorTest {
     }
 
     @Test
+    public void testCreditAllocationsValidationThrowsErrorWhenRuleIsNull() {
+        ArrayList<Pair<Integer, AllocationType>> pairs = new ArrayList<>(createCreditAllocationTypeList().subList(0, 3));
+        pairs.add(Pair.of(4, null));
+        PlatformApiDataValidationException validationException = assertThrows(PlatformApiDataValidationException.class,
+                () -> underTest.validatePairOfOrderAndCreditAllocationType(pairs));
+        assertPlatformException("Credit allocation rule must be a valid allocation type",
+                "advanced-payment-strategy.invalid.credit.allocation.rule", validationException);
+    }
+
+    @Test
     public void testCreditAllocationsValidationThrowsErrorWhenOrderIsNotInRange() {
         List<Pair<Integer, AllocationType>> pairs = createCreditAllocationTypeList().stream()
                 .map(p -> Pair.of(p.getLeft() + 1, p.getRight())).toList();
