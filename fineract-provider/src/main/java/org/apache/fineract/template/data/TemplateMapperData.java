@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.template.data;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import java.io.Serial;
 import java.io.Serializable;
 import lombok.AllArgsConstructor;
@@ -34,7 +35,11 @@ public final class TemplateMapperData implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    // the aliases are the request keys of earlier versions, which the legacy API page still shows
+    @JsonAlias("mappersorder")
     private int mapperorder;
+    @JsonAlias("mapperskey")
     private String mapperkey;
+    @JsonAlias("mappersvalue")
     private String mappervalue;
 }
