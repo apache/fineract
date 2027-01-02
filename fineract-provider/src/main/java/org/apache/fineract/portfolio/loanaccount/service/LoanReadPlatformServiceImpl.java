@@ -69,7 +69,6 @@ import org.apache.fineract.portfolio.loanaccount.data.PaidInAdvanceData;
 import org.apache.fineract.portfolio.loanaccount.data.RepaymentScheduleRelatedLoanData;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleInstallment;
-import org.apache.fineract.portfolio.loanaccount.domain.LoanRepositoryWrapper;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepaymentPeriodData;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
@@ -95,7 +94,6 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
-    private final LoanRepositoryWrapper loanRepositoryWrapper;
     private final LoanProductReadPlatformService loanProductReadPlatformService;
     private final ClientReadPlatformService clientReadPlatformService;
     private final GroupReadPlatformService groupReadPlatformService;
@@ -498,24 +496,12 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
 
     @Override
     public Integer retrieveNumberOfRepayments(final Long loanId) {
-        this.context.authenticatedUser();
-        return this.loanRepositoryWrapper.getNumberOfRepayments(loanId);
+        return loanRepaymentScheduleService.retrieveNumberOfRepayments(loanId);
     }
 
     @Override
     public List<LoanRepaymentScheduleInstallmentData> getRepaymentDataResponse(final Long loanId) {
-        this.context.authenticatedUser();
-        final List<LoanRepaymentScheduleInstallment> loanRepaymentScheduleInstallments = this.loanRepositoryWrapper
-                .getLoanRepaymentScheduleInstallments(loanId);
-        List<LoanRepaymentScheduleInstallmentData> loanRepaymentScheduleInstallmentData = new ArrayList<>();
-
-        for (LoanRepaymentScheduleInstallment loanRepaymentScheduleInstallment : loanRepaymentScheduleInstallments) {
-            loanRepaymentScheduleInstallmentData.add(LoanRepaymentScheduleInstallmentData.instanceOf(
-                    loanRepaymentScheduleInstallment.getId(), loanRepaymentScheduleInstallment.getInstallmentNumber(),
-                    loanRepaymentScheduleInstallment.getDueDate(), loanRepaymentScheduleInstallment
-                            .getTotalOutstanding(loanRepaymentScheduleInstallment.getLoan().getCurrency()).getAmount()));
-        }
-        return loanRepaymentScheduleInstallmentData;
+        return loanRepaymentScheduleService.getRepaymentDataResponse(loanId);
     }
 
     @Override
@@ -890,5 +876,4 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
     public Long getResolvedLoanTransactionId(final Long transactionId, final ExternalId externalTransactionId) {
         return loanIdentifierResolverService.getResolvedLoanTransactionId(transactionId, externalTransactionId);
     }
-
 }
