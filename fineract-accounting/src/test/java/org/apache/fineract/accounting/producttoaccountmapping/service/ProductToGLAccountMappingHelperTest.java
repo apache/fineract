@@ -87,7 +87,7 @@ class ProductToGLAccountMappingHelperTest {
     void saveChargesToGLAccountMappingsRejectsUnknownChargeBeforeSaving() {
         final ResourceNotFoundException chargeNotFound = new ResourceNotFoundException("error.msg.charge.id.invalid",
                 "Charge with identifier " + CHARGE_ID + " does not exist", new Object[] { CHARGE_ID });
-        doThrow(chargeNotFound).when(accountingChargeReadService).validateChargeForMapping(CHARGE_ID);
+        doThrow(chargeNotFound).when(accountingChargeReadService).validateChargeForMapping(CHARGE_ID, false);
 
         assertThatThrownBy(() -> helper.saveChargesToGLAccountMappings(null, feeToIncomeAccountMappings(), PRODUCT_ID, null,
                 PortfolioProductType.WORKING_CAPITAL_LOAN, false)).isSameAs(chargeNotFound);
@@ -103,11 +103,27 @@ class ProductToGLAccountMappingHelperTest {
         helper.saveChargesToGLAccountMappings(null, feeToIncomeAccountMappings(), PRODUCT_ID, null,
                 PortfolioProductType.WORKING_CAPITAL_LOAN, false);
 
-        verify(accountingChargeReadService).validateChargeForMapping(CHARGE_ID);
+        verify(accountingChargeReadService).validateChargeForMapping(CHARGE_ID, false);
         final ArgumentCaptor<ProductToGLAccountMapping> saved = ArgumentCaptor.forClass(ProductToGLAccountMapping.class);
         verify(accountMappingRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getChargeId()).isEqualTo(CHARGE_ID);
         assertThat(saved.getValue().getFinancialAccountType()).isEqualTo(CashAccountsForLoan.INCOME_FROM_FEES.getValue());
+    }
+
+    @Test
+    void saveChargesToGLAccountMappingsValidatesPenaltyFlag() {
+        when(accountRepositoryWrapper.findOneWithNotFoundDetection(INCOME_ACCOUNT_ID))
+                .thenReturn(new GLAccount().setType(GLAccountType.INCOME.getValue()));
+
+        helper.saveChargesToGLAccountMappings(null, penaltyToIncomeAccountMappings(), PRODUCT_ID, null,
+                PortfolioProductType.WORKING_CAPITAL_LOAN, true);
+
+        verify(accountingChargeReadService).validateChargeForMapping(CHARGE_ID, true);
+    }
+
+    private static JsonElement penaltyToIncomeAccountMappings() {
+        return JsonParser.parseString("{\"penaltyToIncomeAccountMappings\": [{\"chargeId\": " + CHARGE_ID + ", \"incomeAccountId\": "
+                + INCOME_ACCOUNT_ID + "}]}");
     }
 
     private static JsonElement feeToIncomeAccountMappings() {

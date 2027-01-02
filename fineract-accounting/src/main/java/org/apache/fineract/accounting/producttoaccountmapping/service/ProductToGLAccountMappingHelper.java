@@ -579,10 +579,7 @@ public class ProductToGLAccountMappingHelper {
 
     private void saveChargeToFundSourceMapping(final Long productId, final Long chargeId, final Long incomeAccountId,
             final PortfolioProductType portfolioProductType, final boolean isPenalty) {
-        this.accountingChargeReadService.validateChargeForMapping(chargeId);
-
-        // TODO Vishwas: Need to validate if given charge is fee or Penalty
-        // based on input condition
+        this.accountingChargeReadService.validateChargeForMapping(chargeId, isPenalty);
 
         GLAccount glAccount;
         // Both CASH and Accrual placeholders have the same value for income from Interest and penalties

@@ -38,7 +38,7 @@ public interface AccountingChargeReadService {
      * @throws org.apache.fineract.infrastructure.core.exception.AbstractPlatformDomainRuleException
      *             if the charge is not active
      */
-    void validateChargeForMapping(Long chargeId);
+    void validateChargeForMapping(Long chargeId, boolean isPenalty);
 
     /**
      * Returns the id, name and penalty flag of the given charges. Ids that do not match a charge are ignored.
