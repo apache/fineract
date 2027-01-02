@@ -123,6 +123,7 @@ class ReportMailingJobWritePlatformServiceImplTest {
         assertEquals(ReportMailingJobEmailAttachmentFileFormat.PDF.getValue(), saved.getEmailAttachmentFileFormat());
         assertSame(stretchyReport, saved.getStretchyReport());
         assertEquals("{}", saved.getStretchyReportParamMap());
+        assertEquals(0, saved.getNumberOfRuns());
         assertTrue(saved.isActive());
         assertFalse(saved.isDeleted());
         assertSame(user, saved.getRunAsUser());

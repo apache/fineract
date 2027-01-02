@@ -115,7 +115,8 @@ public class ReportMailingJob extends AbstractAuditableCustom {
         return new ReportMailingJob().setName(name).setDescription(description).setStartDateTime(startDateTime).setRecurrence(recurrence)
                 .setEmailRecipients(emailRecipients).setEmailSubject(emailSubject).setEmailMessage(emailMessage)
                 .setEmailAttachmentFileFormat(emailAttachmentFileFormat.getValue()).setStretchyReport(stretchyReport)
-                .setStretchyReportParamMap(stretchyReportParamMap).setActive(isActive).setDeleted(false).setRunAsUser(runAsUser);
+                .setStretchyReportParamMap(stretchyReportParamMap).setNumberOfRuns(0).setActive(isActive).setDeleted(false)
+                .setRunAsUser(runAsUser);
     }
 
     /**
