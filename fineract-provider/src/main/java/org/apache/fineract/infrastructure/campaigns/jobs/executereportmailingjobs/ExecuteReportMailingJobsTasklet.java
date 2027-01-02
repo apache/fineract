@@ -25,16 +25,17 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.fortuna.ical4j.model.Date;
+import net.fortuna.ical4j.model.Recur;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.fineract.infrastructure.campaigns.jobs.ReportOutputFiles;
 import org.apache.fineract.infrastructure.core.config.FineractProperties;
@@ -72,8 +73,6 @@ public class ExecuteReportMailingJobsTasklet implements Tasklet {
     private final ReportMailingJobEmailService reportMailingJobEmailService;
     private final ReportMailingJobRunHistoryRepository reportMailingJobRunHistoryRepository;
     private final FineractProperties fineractProperties;
-
-    private static final String DATETIME_FORMAT = "yyyy-MM-dd HH:mm:ss";
 
     @Override
     public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) throws Exception {
@@ -182,7 +181,7 @@ public class ExecuteReportMailingJobsTasklet implements Tasklet {
 
             reportMailingJob.setNextRunDateTime(null);
         } else if (nextRunDateTime != null) {
-            final LocalDateTime nextRecurringDateTime = createNextRecurringDateTime(recurrence, nextRunDateTime);
+            final LocalDateTime nextRecurringDateTime = createNextRecurringDateTime(reportMailingJob, jobStartDateTime);
 
             reportMailingJob.setNextRunDateTime(nextRecurringDateTime);
         }
@@ -219,21 +218,42 @@ public class ExecuteReportMailingJobsTasklet implements Tasklet {
         }
     }
 
-    private LocalDateTime createNextRecurringDateTime(final String recurrencePattern, final LocalDateTime startDateTime) {
-        LocalDateTime nextRecurringDateTime = null;
-
-        if (StringUtils.isNotBlank(recurrencePattern) && startDateTime != null) {
-            final LocalDate nextDayLocalDate = startDateTime.plus(Duration.ofDays(1)).toLocalDate();
-            final LocalDate nextRecurringLocalDate = CalendarUtils.getNextRecurringDate(recurrencePattern, startDateTime.toLocalDate(),
-                    nextDayLocalDate);
-            final String nextDateTimeString = nextRecurringLocalDate + " " + startDateTime.getHour() + ":" + startDateTime.getMinute() + ":"
-                    + startDateTime.getSecond();
-            final DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern(DATETIME_FORMAT);
-
-            nextRecurringDateTime = LocalDateTime.parse(nextDateTimeString, dateTimeFormatter);
+    /**
+     * The first date of the recurrence after the current run that is still to come, at the time of day of the start of
+     * the job. Dates that were missed are skipped. Returns null if the recurrence has ended, for example with UNTIL or
+     * COUNT.
+     */
+    private LocalDateTime createNextRecurringDateTime(final ReportMailingJob reportMailingJob, final LocalDateTime jobStartDateTime) {
+        final Recur recurrence = StringUtils.isBlank(reportMailingJob.getRecurrence()) ? null
+                : CalendarUtils.getICalRecur(reportMailingJob.getRecurrence());
+        if (recurrence == null) {
+            return null;
         }
 
-        return nextRecurringDateTime;
+        final LocalDateTime firstRunDateTime = reportMailingJob.getStartDateTime();
+        final LocalDate currentRunDate = reportMailingJob.getNextRunDateTime().toLocalDate();
+        final LocalDate yesterday = jobStartDateTime.toLocalDate().minusDays(1);
+
+        // CalendarUtils.getNextRecurringDate would move the last day of a month back to the day of the first run
+        final Date firstRunDate = toICalDate(firstRunDateTime.toLocalDate());
+        Date nextDate = recurrence.getNextDate(firstRunDate,
+                toICalDate(DateUtils.isBefore(currentRunDate, yesterday) ? yesterday : currentRunDate));
+
+        while (nextDate != null) {
+            final LocalDateTime nextRunDateTime = LocalDate.ofInstant(nextDate.toInstant(), ZoneId.systemDefault())
+                    .atTime(firstRunDateTime.toLocalTime());
+            if (DateUtils.isAfter(nextRunDateTime, jobStartDateTime)) {
+                return nextRunDateTime;
+            }
+            nextDate = recurrence.getNextDate(firstRunDate, nextDate);
+        }
+
+        return null;
+    }
+
+    /** ical4j keeps a date as the start of the day in the time zone of the server. */
+    private static Date toICalDate(final LocalDate date) {
+        return new Date(java.util.Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant()));
     }
 
     private void createReportMailingJobRunHistroryAfterJobExecution(final ReportMailingJob reportMailingJob, final StringBuilder errorLog,
