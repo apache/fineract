@@ -162,7 +162,8 @@ public class LoanProductUpdateApiTest extends FeignLoanTestBase {
 
     @Test
     public void loanProductUpdateEnablingInterestRecalculationWithoutParamsIsRejectedTest() {
-        final Long productId = createLoanProduct(fourInstallmentsProgressiveWithAdvancedAllocation().isInterestRecalculationEnabled(false));
+        final Long productId = createLoanProduct(
+                fourInstallmentsProgressiveWithAdvancedAllocation().interestCalculationPeriodType(0).isInterestRecalculationEnabled(false));
 
         final CallFailedRuntimeException failure = loanHelper.updateLoanProductExpectingError(productId,
                 new PutLoanProductsProductIdRequest().locale(LoanTestData.LOCALE).isInterestRecalculationEnabled(true));
@@ -179,7 +180,8 @@ public class LoanProductUpdateApiTest extends FeignLoanTestBase {
 
     @Test
     public void loanProductUpdateEnablingInterestRecalculationWithFullParamsSucceedsTest() {
-        final Long productId = createLoanProduct(fourInstallmentsProgressiveWithAdvancedAllocation().isInterestRecalculationEnabled(false));
+        final Long productId = createLoanProduct(
+                fourInstallmentsProgressiveWithAdvancedAllocation().interestCalculationPeriodType(0).isInterestRecalculationEnabled(false));
 
         updateLoanProduct(productId, new PutLoanProductsProductIdRequest().locale(LoanTestData.LOCALE).isInterestRecalculationEnabled(true)
                 .interestRecalculationCompoundingMethod(0).rescheduleStrategyMethod(4).recalculationRestFrequencyType(1));
