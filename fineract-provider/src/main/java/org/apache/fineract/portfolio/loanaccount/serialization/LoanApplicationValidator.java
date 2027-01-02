@@ -1320,7 +1320,7 @@ public final class LoanApplicationValidator {
                             .isOneOfEnumValues(AccountType.class);
                 }
 
-                if (loanType == AccountType.INVALID && loanType.isIndividualAccount()) {
+                if (loanType.isIndividualAccount()) {
                     // collateral
                     final String collateralParameterName = LoanApiConstants.collateralParameterName;
                     if (element.isJsonObject() && this.fromApiJsonHelper.parameterExists(collateralParameterName, element)) {
@@ -1365,7 +1365,8 @@ public final class LoanApplicationValidator {
                                                 .getCollateral(clientCollateralId).getCollaterals().getBasePrice();
                                         BigDecimal pctToBase = this.clientCollateralManagementRepositoryWrapper
                                                 .getCollateral(clientCollateralId).getCollaterals().getPctToBase();
-                                        BigDecimal total = baseAmount.multiply(pctToBase).multiply(quantity);
+                                        BigDecimal total = baseAmount.multiply(pctToBase).multiply(quantity)
+                                                .divide(BigDecimal.valueOf(100), MoneyHelper.getMathContext());
                                         totalAmount = totalAmount.add(total);
                                     }
                                 }
