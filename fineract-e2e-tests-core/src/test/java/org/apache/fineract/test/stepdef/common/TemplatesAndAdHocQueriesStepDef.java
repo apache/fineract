@@ -22,12 +22,15 @@ import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.apache.fineract.client.feign.util.FeignCalls.ok;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
 import feign.Response;
+import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.client.feign.FineractFeignClient;
@@ -35,6 +38,10 @@ import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.AdHocRequest;
 import org.apache.fineract.client.models.CommandProcessingResult;
 import org.apache.fineract.client.models.TemplateCreateRequest;
+import org.apache.fineract.client.models.TemplateCreateResponse;
+import org.apache.fineract.client.models.TemplateMapperData;
+import org.apache.fineract.client.models.TemplateUpdateRequest;
+import org.apache.fineract.client.models.TemplateUpdateResponse;
 import org.apache.fineract.test.helper.Utils;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
 
@@ -57,6 +64,20 @@ public class TemplatesAndAdHocQueriesStepDef extends AbstractStepDef {
         @RequestLine("POST /v1/templates/{templateId}")
         @Headers({ "Accept: text/html", "Content-Type: application/json" })
         Response mergeTemplate(@Param("templateId") Long templateId, Map<String, Object> values);
+
+        @RequestLine("POST /v1/templates")
+        TemplateCreateResponse createTemplate(Map<String, Object> request);
+
+        @RequestLine("PUT /v1/templates/{templateId}")
+        TemplateUpdateResponse updateTemplate(@Param("templateId") Long templateId, Map<String, Object> request);
+
+        // the generated model declares entity and type as integers, but the server answers with their names
+        @RequestLine("GET /v1/templates/{templateId}")
+        TemplateMappers retrieveMappers(@Param("templateId") Long templateId);
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TemplateMappers(List<TemplateMapperData> mappers) {
     }
 
     private final FineractFeignClient fineractClient;
@@ -85,6 +106,69 @@ public class TemplatesAndAdHocQueriesStepDef extends AbstractStepDef {
         try (Response response = rawCalls().mergeTemplate(templateId, Map.of("name", value))) {
             assertThat(response.status()).isEqualTo(400);
         }
+    }
+
+    @When("Admin creates a template with text {string} and the following mappers:")
+    public void createTemplateWithMappers(final String text, final DataTable table) {
+        final TemplateCreateRequest request = new TemplateCreateRequest().name(Utils.randomStringGenerator("TEMPLATE_", 8)).type(0)
+                .entity(0).text(text).mappers(toMappers(table));
+        final Long templateId = ok(() -> fineractClient.templates().createTemplate(request)).getResourceId();
+        testContext().set(TEMPLATE_ID, templateId);
+    }
+
+    @When("Admin updates the last created template with text {string} and the following mappers:")
+    public void updateTemplateWithMappers(final String text, final DataTable table) {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        final TemplateUpdateRequest request = new TemplateUpdateRequest().name(Utils.randomStringGenerator("TEMPLATE_", 8)).type(0)
+                .entity(0).text(text).mappers(toMappers(table));
+        ok(() -> fineractClient.templates().saveTemplate(templateId, request));
+    }
+
+    @When("Admin creates a template with text {string} and the following mappers in the old request format:")
+    public void createTemplateWithOldMapperKeys(final String text, final DataTable table) {
+        final Long templateId = ok(() -> rawCalls().createTemplate(requestWithOldMapperKeys(text, table))).getResourceId();
+        testContext().set(TEMPLATE_ID, templateId);
+    }
+
+    @When("Admin updates the last created template with text {string} and the following mappers in the old request format:")
+    public void updateTemplateWithOldMapperKeys(final String text, final DataTable table) {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        ok(() -> rawCalls().updateTemplate(templateId, requestWithOldMapperKeys(text, table)));
+    }
+
+    @When("Admin deletes the last created template")
+    public void deleteTemplate() {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        ok(() -> fineractClient.templates().deleteTemplate(templateId));
+    }
+
+    @Then("The last created template has only the following mappers:")
+    public void templateHasMappers(final DataTable table) {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        assertThat(ok(() -> rawCalls().retrieveMappers(templateId)).mappers()).isEqualTo(toMappers(table));
+    }
+
+    @Then("The last created template has no mappers")
+    public void templateHasNoMappers() {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        assertThat(ok(() -> rawCalls().retrieveMappers(templateId)).mappers()).isNullOrEmpty();
+    }
+
+    @Then("The last created template is not found")
+    public void templateIsNotFound() {
+        final Long templateId = testContext().get(TEMPLATE_ID);
+        assertThat(fail(() -> fineractClient.templates().retrieveOneTemplate(templateId)).getStatus()).isEqualTo(404);
+    }
+
+    private static Map<String, Object> requestWithOldMapperKeys(final String text, final DataTable table) {
+        final List<Map<String, Object>> mappers = table.asMaps().stream().map(row -> Map.<String, Object>of("mappersorder",
+                Integer.valueOf(row.get("order")), "mapperskey", row.get("key"), "mappersvalue", row.get("value"))).toList();
+        return Map.of("name", Utils.randomStringGenerator("TEMPLATE_", 8), "type", 0, "entity", 0, "text", text, "mappers", mappers);
+    }
+
+    private static List<TemplateMapperData> toMappers(final DataTable table) {
+        return table.asMaps().stream().map(row -> new TemplateMapperData().mapperorder(Integer.valueOf(row.get("order")))
+                .mapperkey(row.get("key")).mappervalue(row.get("value"))).toList();
     }
 
     // ---- ad hoc queries ------------------------------------------------------------------------------------------

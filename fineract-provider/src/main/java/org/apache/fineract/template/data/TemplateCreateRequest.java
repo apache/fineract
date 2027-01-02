@@ -21,6 +21,7 @@ package org.apache.fineract.template.data;
 import jakarta.validation.constraints.Size;
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -40,4 +41,5 @@ public class TemplateCreateRequest implements Serializable {
     private Integer type;
     private Integer entity;
     private String text;
+    private List<TemplateMapperData> mappers;
 }
