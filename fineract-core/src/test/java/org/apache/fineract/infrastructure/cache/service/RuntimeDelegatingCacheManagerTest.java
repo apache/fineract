@@ -20,11 +20,13 @@ package org.apache.fineract.infrastructure.cache.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.apache.fineract.infrastructure.cache.domain.CacheType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 
 class RuntimeDelegatingCacheManagerTest {
@@ -83,6 +85,30 @@ class RuntimeDelegatingCacheManagerTest {
         cache.put(KEY, "value");
 
         underTest.afterBegin();
+
+        assertThat(cache.get(KEY)).isNull();
+    }
+
+    @Test
+    void clearsEhCacheAndSkipsNullCachesWhenSwitchingToSingleNode() throws Exception {
+        CacheManager ehCacheManager = new ConcurrentMapCacheManager(CACHE) {
+
+            @Override
+            public java.util.Collection<String> getCacheNames() {
+                return List.of(CACHE, "missingCache");
+            }
+
+            @Override
+            public Cache getCache(String name) {
+                return CACHE.equals(name) ? super.getCache(name) : null;
+            }
+        };
+        RuntimeDelegatingCacheManager manager = new RuntimeDelegatingCacheManager(ehCacheManager, transactionBound);
+        manager.afterPropertiesSet();
+        Cache cache = ehCacheManager.getCache(CACHE);
+        cache.put(KEY, "value");
+
+        manager.switchToCache(false, CacheType.SINGLE_NODE);
 
         assertThat(cache.get(KEY)).isNull();
     }
