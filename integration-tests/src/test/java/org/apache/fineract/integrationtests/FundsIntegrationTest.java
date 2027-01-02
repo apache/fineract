@@ -108,6 +108,31 @@ public class FundsIntegrationTest extends FeignIntegrationTest {
     }
 
     @Test
+    public void testRetrieveFundById() {
+        final FundRequest fund = validFund();
+        final Long fundId = createFund(fund);
+        createFund(validFund());
+
+        final FundData retrieved = fundHelper.retrieveFund(fundId);
+
+        Assertions.assertEquals(fundId, retrieved.getId());
+        Assertions.assertEquals(fund.getName(), retrieved.getName());
+        Assertions.assertEquals(fund.getExternalId(), retrieved.getExternalId());
+    }
+
+    @Test
+    public void testRetrieveFundWithoutExternalId() {
+        final FundRequest fund = new FundRequest().name(Utils.uniqueRandomStringGenerator("", 10));
+        final Long fundId = createFund(fund);
+
+        final FundData retrieved = fundHelper.retrieveFund(fundId);
+
+        Assertions.assertEquals(fundId, retrieved.getId());
+        Assertions.assertEquals(fund.getName(), retrieved.getName());
+        Assertions.assertNull(retrieved.getExternalId());
+    }
+
+    @Test
     public void testRetrieveUnknownFund() {
         CallFailedRuntimeException exception = fundHelper.retrieveFundExpectingError(Long.MAX_VALUE);
         Assertions.assertEquals(404, exception.getStatus());

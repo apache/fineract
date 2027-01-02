@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.fund.service;
 
+import com.querydsl.core.Tuple;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -25,8 +27,8 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.portfolio.fund.data.FundData;
 import org.apache.fineract.portfolio.fund.exception.FundNotFoundException;
+import org.apache.fineract.query.QMFund;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,7 @@ public class FundReadPlatformServiceImpl implements FundReadPlatformService {
 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
+    private final SQLQueryFactory queryFactory;
 
     private static final class FundMapper implements RowMapper<FundData> {
 
@@ -69,18 +72,16 @@ public class FundReadPlatformServiceImpl implements FundReadPlatformService {
 
     @Override
     public FundData retrieveFund(final Long fundId) {
+        this.context.authenticatedUser();
 
-        try {
-            this.context.authenticatedUser();
+        QMFund f = new QMFund("f");
+        Tuple result = queryFactory.select(f.id, f.name, f.externalId).from(f).where(f.id.eq(fundId)).fetchOne();
 
-            final FundMapper rm = new FundMapper();
-            final String sql = "select " + rm.schema() + " where f.id = ?";
-
-            final FundData selectedFund = this.jdbcTemplate.queryForObject(sql, rm, new Object[] { fundId }); // NOSONAR
-
-            return selectedFund;
-        } catch (final EmptyResultDataAccessException e) {
-            throw new FundNotFoundException(fundId, e);
+        if (result == null) {
+            throw new FundNotFoundException(fundId);
         }
+
+        return FundData.instance(result.get(f.id), result.get(f.name), result.get(f.externalId));
     }
+
 }
