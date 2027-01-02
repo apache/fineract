@@ -53,6 +53,7 @@ import org.apache.fineract.portfolio.loanaccount.data.PaidInAdvanceData;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
+import org.apache.fineract.portfolio.loanaccount.exception.InvalidPaidInAdvanceAmountException;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
 import org.apache.fineract.portfolio.loanaccount.service.LoanReadPlatformService;
 import org.apache.fineract.portfolio.loanaccount.service.adjustment.LoanAdjustmentService;
@@ -352,6 +353,25 @@ class AccountTransfersWritePlatformServiceImplTest {
         when(toSavingsAccount.getCurrency()).thenReturn(usd);
 
         assertThrows(DifferentCurrenciesException.class, () -> underTest.refundByTransfer(command));
+    }
+
+    @Test
+    void givenRefundByTransfer_whenAmountSlightlyExceedsLargePaidInAdvance_thenThrowsInvalidPaidInAdvanceAmountException() {
+        Loan fromLoanAccount = mock(Loan.class);
+        PaidInAdvanceData paidInAdvance = mock(PaidInAdvanceData.class);
+
+        when(command.localDateValueOfParameterNamed("transferDate")).thenReturn(LocalDate.of(2026, 5, 2));
+        when(command.bigDecimalValueOfParameterNamed("transferAmount")).thenReturn(new BigDecimal("1000000.01"));
+        when(command.extractLocale()).thenReturn(Locale.ENGLISH);
+        when(command.dateFormat()).thenReturn("yyyy-MM-dd");
+        when(command.longValueOfParameterNamed("fromAccountId")).thenReturn(101L);
+
+        when(loanAccountAssembler.assembleFromInUserScope(101L)).thenReturn(fromLoanAccount);
+        when(loanReadPlatformService.retrieveTotalPaidInAdvance(101L)).thenReturn(paidInAdvance);
+        when(paidInAdvance.getPaidInAdvance()).thenReturn(new BigDecimal("1000000.00"));
+
+        assertThrows(InvalidPaidInAdvanceAmountException.class, () -> underTest.refundByTransfer(command));
+        verify(savingsAccountAssembler, never()).assembleFromInUserScope(anyLong(), anyBoolean());
     }
 
     @Test

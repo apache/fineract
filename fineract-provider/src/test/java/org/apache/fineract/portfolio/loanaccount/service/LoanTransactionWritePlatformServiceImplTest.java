@@ -45,6 +45,7 @@ import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRu
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.event.business.service.BusinessEventNotifierService;
 import org.apache.fineract.portfolio.account.service.AccountTransfersReadPlatformService;
+import org.apache.fineract.portfolio.loanaccount.data.PaidInAdvanceData;
 import org.apache.fineract.portfolio.loanaccount.domain.GLIMAccountInfoRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.Loan;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanAccountDomainService;
@@ -56,6 +57,7 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationR
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRelationTypeEnum;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanaccount.exception.InvalidPaidInAdvanceAmountException;
 import org.apache.fineract.portfolio.loanaccount.guarantor.service.GuarantorDomainService;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanDownPaymentTransactionValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanTransactionValidator;
@@ -222,6 +224,21 @@ class LoanTransactionWritePlatformServiceImplTest {
         when(loan.getLoanCharges()).thenReturn(Set.of());
 
         assertManualFeeRefundFails(loan, "error.msg.loan.transaction.fee.refund.amount.invalid");
+    }
+
+    @Test
+    void makeLoanRefund_amountSlightlyExceedsLargePaidInAdvance_throwsInvalidPaidInAdvanceAmountException() {
+        final JsonCommand command = mock(JsonCommand.class);
+        final PaidInAdvanceData paidInAdvance = mock(PaidInAdvanceData.class);
+        when(command.json()).thenReturn("{}");
+        when(command.localDateValueOfParameterNamed("transactionDate")).thenReturn(REFUND_DATE);
+        when(command.bigDecimalValueOfParameterNamed("transactionAmount")).thenReturn(new BigDecimal("1000000.01"));
+        when(externalIdFactory.createFromCommand(command, "externalId")).thenReturn(ExternalId.empty());
+        when(loanReadPlatformService.retrieveTotalPaidInAdvance(LOAN_ID)).thenReturn(paidInAdvance);
+        when(paidInAdvance.getPaidInAdvance()).thenReturn(new BigDecimal("1000000.00"));
+
+        assertThrows(InvalidPaidInAdvanceAmountException.class, () -> underTest.makeLoanRefund(LOAN_ID, command));
+        verify(loanAccountDomainService, never()).makeRefundForActiveLoan(any(), any(), any(), any(), any(), any(), any());
     }
 
     private LoanTransaction targetRefund(final Loan loan, final LoanTransactionType type) {
