@@ -897,7 +897,10 @@ public class LoanApplicationWritePlatformServiceJpaRepositoryImpl implements Loa
         Set<LoanCollateralManagement> loanCollateralManagements = loan.getLoanCollateralManagements();
         for (LoanCollateralManagement loanCollateralManagement : loanCollateralManagements) {
             ClientCollateralManagement clientCollateralManagement = loanCollateralManagement.getClientCollateralManagement();
-            clientCollateralManagement.updateQuantity(clientCollateralManagement.getQuantity().add(loanCollateralManagement.getQuantity()));
+            if (!loanCollateralManagement.isReleased()) {
+                clientCollateralManagement
+                        .updateQuantity(clientCollateralManagement.getQuantity().add(loanCollateralManagement.getQuantity()));
+            }
             loanCollateralManagement.setClientCollateralManagement(clientCollateralManagement);
             loanCollateralManagement.setIsReleased(true);
         }
