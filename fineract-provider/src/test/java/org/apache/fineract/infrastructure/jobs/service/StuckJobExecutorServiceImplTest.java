@@ -229,6 +229,63 @@ public class StuckJobExecutorServiceImplTest {
         verify(jobOperator, never()).restart(any(JobExecution.class));
     }
 
+    @Test
+    public void stuckJobExceedingRetryThresholdIsExcluded() {
+        long instanceId = nextId.getAndIncrement();
+        insertInstance(instanceId);
+        for (int i = 0; i < 5; i++) {
+            insertExecutionForInstance(instanceId, "FAILED");
+        }
+        insertExecutionForInstance(instanceId, "STARTED");
+
+        assertThat(jobExecutionRepository.getStuckJobNames(new NamedParameterJdbcTemplate(jdbc))).doesNotContain(JOB_NAME);
+        assertThat(jobExecutionRepository.getStuckJobIdsByJobName(JOB_NAME)).isEmpty();
+    }
+
+    @Test
+    public void stuckJobAtRetryThresholdIsIncluded() {
+        long instanceId = nextId.getAndIncrement();
+        insertInstance(instanceId);
+        for (int i = 0; i < 4; i++) {
+            insertExecutionForInstance(instanceId, "FAILED");
+        }
+        long latestStartedId = insertExecutionForInstance(instanceId, "STARTED");
+
+        assertThat(jobExecutionRepository.getStuckJobNames(new NamedParameterJdbcTemplate(jdbc))).contains(JOB_NAME);
+        assertThat(jobExecutionRepository.getStuckJobIdsByJobName(JOB_NAME)).containsExactly(latestStartedId);
+    }
+
+    @Test
+    public void thresholdIsAppliedPerJobInstanceIndependently() {
+        long firstInstanceId = nextId.getAndIncrement();
+        long secondInstanceId = nextId.getAndIncrement();
+        insertInstance(firstInstanceId);
+        insertInstance(secondInstanceId);
+        for (int i = 0; i < 2; i++) {
+            insertExecutionForInstance(firstInstanceId, "FAILED");
+            insertExecutionForInstance(secondInstanceId, "FAILED");
+        }
+        long firstStartedId = insertExecutionForInstance(firstInstanceId, "STARTED");
+        long secondStartedId = insertExecutionForInstance(secondInstanceId, "STARTED");
+
+        assertThat(jobExecutionRepository.getStuckJobNames(new NamedParameterJdbcTemplate(jdbc))).contains(JOB_NAME);
+        assertThat(jobExecutionRepository.getStuckJobIdsByJobName(JOB_NAME)).containsExactlyInAnyOrder(firstStartedId, secondStartedId);
+    }
+
+    private void insertInstance(long instanceId) {
+        jdbc.update("INSERT INTO BATCH_JOB_INSTANCE (JOB_INSTANCE_ID, VERSION, JOB_NAME, JOB_KEY) VALUES (?, 0, ?, ?)", instanceId,
+                JOB_NAME, "key" + instanceId);
+    }
+
+    private long insertExecutionForInstance(long instanceId, String status) {
+        long executionId = nextId.getAndIncrement();
+        jdbc.update("""
+                INSERT INTO BATCH_JOB_EXECUTION (JOB_EXECUTION_ID, VERSION, JOB_INSTANCE_ID, CREATE_TIME, START_TIME, STATUS, LAST_UPDATED)
+                VALUES (?, 0, ?, ?, ?, ?, ?)
+                """, executionId, instanceId, minutesAgo(40), minutesAgo(40), status, minutesAgo(40));
+        return executionId;
+    }
+
     private LocalDateTime minutesAgo(long minutes) {
         return DateUtils.getLocalDateTimeOfSystem().minusMinutes(minutes);
     }

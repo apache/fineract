@@ -65,10 +65,15 @@ public class JobExecutionRepository implements RunningJobBusinessDateService {
                         ON IBJI.JOB_INSTANCE_ID = IBJE.JOB_INSTANCE_ID
                         WHERE IBJE.STATUS IN (:completedStatuses)
                     )
-                GROUP BY BJI.JOB_INSTANCE_ID
-                HAVING COUNT(BJI.JOB_INSTANCE_ID) <= :threshold
-                """, Map.of("statuses", List.of(STARTED.name()), "completedStatuses",
-                List.of(COMPLETED.name(), FAILED.name(), UNKNOWN.name()), "threshold", threshold), String.class);
+                    AND
+                    BJI.JOB_INSTANCE_ID IN (
+                        SELECT CBJE.JOB_INSTANCE_ID
+                        FROM BATCH_JOB_EXECUTION CBJE
+                        GROUP BY CBJE.JOB_INSTANCE_ID
+                        HAVING COUNT(CBJE.JOB_EXECUTION_ID) <= :threshold
+                    )
+                """, Map.of("statuses", List.of(STARTED.name()), "completedStatuses", List.of(COMPLETED.name(), UNKNOWN.name()),
+                "threshold", threshold), String.class);
     }
 
     public List<Long> getStuckJobIdsByJobName(String jobName) {
@@ -93,11 +98,19 @@ public class JobExecutionRepository implements RunningJobBusinessDateService {
                             AND
                             IBJI.JOB_NAME = :jobName
                         )
-                    GROUP BY BJI.JOB_INSTANCE_ID, BJE.JOB_EXECUTION_ID
-                    HAVING COUNT(BJI.JOB_INSTANCE_ID) <= :threshold
+                        AND
+                        BJI.JOB_INSTANCE_ID IN (
+                            SELECT CBJE.JOB_INSTANCE_ID
+                            FROM BATCH_JOB_INSTANCE CBJI
+                            INNER JOIN BATCH_JOB_EXECUTION CBJE
+                            ON CBJI.JOB_INSTANCE_ID = CBJE.JOB_INSTANCE_ID
+                            WHERE CBJI.JOB_NAME = :jobName
+                            GROUP BY CBJE.JOB_INSTANCE_ID
+                            HAVING COUNT(CBJE.JOB_EXECUTION_ID) <= :threshold
+                        )
                     ORDER BY BJE.JOB_EXECUTION_ID
                 """, Map.of("statuses", List.of(STARTED.name()), "jobName", jobName, "completedStatuses",
-                List.of(COMPLETED.name(), FAILED.name(), UNKNOWN.name()), "threshold", threshold), Long.class);
+                List.of(COMPLETED.name(), UNKNOWN.name()), "threshold", threshold), Long.class);
     }
 
     /**
