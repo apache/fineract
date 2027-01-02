@@ -114,7 +114,7 @@ final class LoanAccountDataMapper implements RowMapper<LoanAccountData> {
                 + " l.fixed_length as fixedLength, "
                 + " l.term_frequency as termFrequency, l.term_period_frequency_enum as termPeriodFrequencyType, "
                 + " l.amortization_method_enum as amortizationType, l.interest_method_enum as interestType, l.is_equal_amortization as isEqualAmortization, l.interest_calculated_in_period_enum as interestCalculationPeriodType,"
-                + " l.fixed_principal_percentage_per_installment fixedPrincipalPercentagePerInstallment, "
+                + " l.fixed_principal_percentage_per_installment as fixedPrincipalPercentagePerInstallment, "
                 + " l.allow_partial_period_interest_calcualtion as allowPartialPeriodInterestCalculation,"
                 + " l.loan_status_id as lifeCycleStatusId, l.loan_transaction_strategy_code as transactionStrategyCode, "
                 + " l.loan_transaction_strategy_name as transactionStrategyName, l.enable_installment_level_delinquency as enableInstallmentLevelDelinquency, "

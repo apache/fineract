@@ -49,7 +49,7 @@ public class OfficeTest extends FeignIntegrationTest {
     //
     // The fix replaces regex-based validation with a strict column-name whitelist
     // defined in application.properties (fineract.input-validation.patterns[4],
-    // profile office-order-by). Invalid input is rejected with HTTP 403.
+    // profile office-order-by). Invalid input is rejected with HTTP 400.
     // -------------------------------------------------------------------------
 
     /**
@@ -82,7 +82,7 @@ public class OfficeTest extends FeignIntegrationTest {
 
     /**
      * Core ZDRES-035 regression — the exact subquery payloads from the Securin advisory that previously bypassed
-     * ColumnValidator and executed on the database. All must be rejected with HTTP 403.
+     * ColumnValidator and executed on the database. All must be rejected with HTTP 400.
      *
      * <p>
      * Payloads included:
@@ -95,13 +95,13 @@ public class OfficeTest extends FeignIntegrationTest {
      * <li>MySQL/MariaDB dual-table probe</li>
      * </ul>
      */
-    @ParameterizedTest(name = "ZDRES-035 subquery ''{0}'' must be rejected with 403")
+    @ParameterizedTest(name = "ZDRES-035 subquery ''{0}'' must be rejected with 400")
     @ValueSource(strings = { "(SELECT SLEEP(3))", "(SELECT SLEEP(10))", "(SELECT IF(SUBSTRING(user(),1,4)='root',SLEEP(2),0))",
             "(SELECT SLEEP(300))", "(SELECT 1)", "(SELECT 1 FROM dual)", })
     @Order(5)
     void retrieveAllOffices_zdres035SubqueryPayloads_areRejected(String payload) {
         CallFailedRuntimeException response = fail(() -> fineractClient().offices().retrieveAllOffices(false, payload, null));
-        assertThat(response.getStatus()).as("Expected HTTP 403 for payload [%s], got %d", payload, response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatus()).as("Expected HTTP 400 for payload [%s], got %d", payload, response.getStatus()).isEqualTo(400);
     }
 
     /**
@@ -110,7 +110,7 @@ public class OfficeTest extends FeignIntegrationTest {
      *
      * <p>
      * Without the whitelist fix, orderBy input is concatenated into SQL before ColumnValidator runs, so MariaDB
-     * executes the subquery and the response takes ≥ 3 seconds. With the fix, the 403 must arrive well under 1 second.
+     * executes the subquery and the response takes ≥ 3 seconds. With the fix, the 400 must arrive well under 1 second.
      *
      * <p>
      * The assertion threshold is 2 000 ms — generous for CI variance, but a 3-second SLEEP executing on the database
@@ -123,7 +123,7 @@ public class OfficeTest extends FeignIntegrationTest {
         CallFailedRuntimeException response = fail(() -> fineractClient().offices().retrieveAllOffices(false, "(SELECT SLEEP(3))", null));
         long elapsed = System.currentTimeMillis() - start;
 
-        assertThat(response.getStatus()).as("Expected HTTP 403 for SLEEP(3) subquery, got %d", response.getStatus()).isEqualTo(403);
+        assertThat(response.getStatus()).as("Expected HTTP 400 for SLEEP(3) subquery, got %d", response.getStatus()).isEqualTo(400);
         assertThat(elapsed)
                 .as("Response took %d ms — if >= 2000 ms the SLEEP(3) executed on the DB; whitelist fix is not active on this code path",
                         elapsed)
@@ -134,7 +134,7 @@ public class OfficeTest extends FeignIntegrationTest {
      * Classic SQL injection patterns that ColumnValidator already blocked before the ZDRES-035 fix. The stricter
      * whitelist must continue to reject them — no regression in pre-existing coverage.
      */
-    @ParameterizedTest(name = "classic injection ''{0}'' must be rejected with 403")
+    @ParameterizedTest(name = "classic injection ''{0}'' must be rejected with 400")
     @ValueSource(strings = {
             // Stacked query — caught by inject-stacked-query regex pre-fix
             "id; SELECT 1--", "name; DROP TABLE m_office--",
@@ -149,7 +149,7 @@ public class OfficeTest extends FeignIntegrationTest {
     @Order(7)
     void retrieveAllOffices_classicInjectionPayloads_areRejected(String payload) {
         CallFailedRuntimeException response = fail(() -> fineractClient().offices().retrieveAllOffices(false, payload, null));
-        assertThat(response.getStatus()).as("Injection payload [%s] must be rejected", payload).isEqualTo(403);
+        assertThat(response.getStatus()).as("Injection payload [%s] must be rejected", payload).isEqualTo(400);
     }
 
     /**
@@ -162,7 +162,7 @@ public class OfficeTest extends FeignIntegrationTest {
      * {@link #retrieveAllOffices_withBlankOrderBy_isAcceptedAsAbsent} because the framework treats them as absent
      * rather than as invalid input.
      */
-    @ParameterizedTest(name = "non-whitelisted column ''{0}'' must be rejected with 403")
+    @ParameterizedTest(name = "non-whitelisted column ''{0}'' must be rejected with 400")
     @ValueSource(strings = {
             // Internal schema columns not present in the API response
             "parent_id", "created_date", "lastmodified_date", "createdby_id", "lastmodifiedby_id",
@@ -172,11 +172,11 @@ public class OfficeTest extends FeignIntegrationTest {
             "1", "0",
             // Percent-encoded subquery; Feign sends percent triplets as they are, so the
             // percent signs are encoded once more and the server receives the literal
-            // %28SELECT%20SLEEP%283%29%29 → no whitelist match → 403
+            // %28SELECT%20SLEEP%283%29%29 → no whitelist match → 400
             "%2528SELECT%2520SLEEP%25283%2529%2529", })
     @Order(8)
     void retrieveAllOffices_nonWhitelistedColumns_areRejected(String payload) {
         CallFailedRuntimeException response = fail(() -> fineractClient().offices().retrieveAllOffices(false, payload, null));
-        assertThat(response.getStatus()).as("Non-whitelisted column [%s] must be rejected by the whitelist", payload).isEqualTo(403);
+        assertThat(response.getStatus()).as("Non-whitelisted column [%s] must be rejected by the whitelist", payload).isEqualTo(400);
     }
 }

@@ -43,6 +43,7 @@ import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.apache.fineract.organisation.office.domain.Office;
 import org.apache.fineract.organisation.staff.data.StaffData;
 import org.apache.fineract.organisation.staff.service.StaffReadService;
@@ -361,6 +362,7 @@ public class LoanReadPlatformServiceImpl implements LoanReadPlatformService, Loa
                 final String uniqueLoanOrder = uniqueLoanOrder(searchParameters.getOrderBy());
                 selectPageIdsFirst = uniqueLoanOrder != null;
                 pageOrder = selectPageIdsFirst ? uniqueLoanOrder : "";
+                SqlIdentifierValidator.validateOrderByColumns(searchParameters.getOrderBy(), selectRows + where);
                 orderAndLimit.append(" order by ").append(searchParameters.getOrderBy());
                 this.columnValidator.validateSqlInjection(selectRows + where + orderAndLimit, searchParameters.getOrderBy());
 

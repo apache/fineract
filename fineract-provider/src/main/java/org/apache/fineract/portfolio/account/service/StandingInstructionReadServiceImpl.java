@@ -42,6 +42,7 @@ import org.apache.fineract.infrastructure.core.service.PaginationHelper;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.apache.fineract.organisation.office.data.OfficeData;
 import org.apache.fineract.organisation.office.service.OfficeReadPlatformService;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
@@ -310,6 +311,7 @@ public class StandingInstructionReadServiceImpl implements StandingInstructionRe
 
         final SearchParameters searchParameters = standingInstructionDTO.searchParameters();
         if (searchParameters.hasOrderBy()) {
+            SqlIdentifierValidator.validateOrderByColumns(searchParameters.getOrderBy(), sqlBuilder);
             sqlBuilder.append(" order by ").append(searchParameters.getOrderBy());
             this.columnValidator.validateSqlInjection(sqlBuilder.toString(), searchParameters.getOrderBy());
             if (searchParameters.hasSortOrder()) {

@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 
 public class ClientSearchTest extends FeignIntegrationTest {
 
-    private static final int FORBIDDEN = 403;
+    private static final int BAD_REQUEST = 400;
     private static final String ALLOW_LIST_REJECTION = "error.msg.input.validation";
     private static final String SQL_VALIDATOR_REJECTION = "error.msg.sql.validation";
 
@@ -501,7 +501,7 @@ public class ClientSearchTest extends FeignIntegrationTest {
 
     private void assertRejected(String expectedCode, String orderBy, String sortOrder) {
         CallFailedRuntimeException error = clientHelper.retrieveClientsExpectingError(ordering(orderBy, sortOrder));
-        assertThat(error.getStatus()).isEqualTo(FORBIDDEN);
+        assertThat(error.getStatus()).isEqualTo(BAD_REQUEST);
         assertThat(FeignErrors.errorGlobalisationCode(error)).isEqualTo(expectedCode);
     }
 

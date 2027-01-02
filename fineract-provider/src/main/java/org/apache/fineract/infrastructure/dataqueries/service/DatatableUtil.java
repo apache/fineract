@@ -48,9 +48,11 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResult;
 import org.apache.fineract.infrastructure.core.data.CommandProcessingResultBuilder;
 import org.apache.fineract.infrastructure.core.exception.ErrorHandler;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.dataqueries.data.EntityTables;
@@ -260,9 +262,10 @@ public class DatatableUtil {
         return " join m_client c on c.id = " + appTableAlias + ".client_id " + getOfficeJoinCondition("c");
     }
 
-    private PlatformDataIntegrityException invalidOrderException(final String value) {
-        return new PlatformDataIntegrityException("error.msg.datatables.orderby.invalid", "Invalid order by parameter: " + value, "order",
-                value);
+    private PlatformApiDataValidationException invalidOrderException(final String value) {
+        return new PlatformApiDataValidationException("error.msg.datatables.orderby.invalid", "Invalid order by parameter: " + value,
+                List.of(ApiParameterError.parameterError("error.msg.datatables.orderby.invalid", "Invalid order by parameter: " + value,
+                        "order", (Object) value)));
     }
 
     private String unescapeQuotedIdentifier(final String raw, final char quoteChar) {
@@ -336,7 +339,8 @@ public class DatatableUtil {
         }
 
         final String direction = remainder.toUpperCase(Locale.ROOT);
-        if (StringUtils.isNotBlank(direction) && !ALLOWED_SORT_DIRECTIONS.contains(direction)) {
+        if (StringUtils.isNotBlank(direction)
+                && (!StringUtils.isAsciiPrintable(remainder) || !ALLOWED_SORT_DIRECTIONS.contains(direction))) {
             throw invalidOrderException(order);
         }
         final StringPath column = Expressions.stringPath(escapeDelimiter(columnName, delimiter));

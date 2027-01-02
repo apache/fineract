@@ -18,6 +18,7 @@
  */
 package org.apache.fineract.notification.service;
 
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.fineract.infrastructure.core.service.Page;
 import org.apache.fineract.infrastructure.core.service.SearchParameters;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.notification.data.NotificationData;
 import org.apache.fineract.notification.domain.NotificationMapperRepository;
@@ -37,6 +39,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 @RequiredArgsConstructor
 public class NotificationReadPlatformServiceImpl implements NotificationReadPlatformService {
+
+    private static final Set<String> SORTABLE_ATTRIBUTES = Set.of("id", "createdAt", "isRead");
 
     /**
      * How long one user's answer is reused. The basic-auth filter asks on every request, so a short window still means
@@ -199,6 +203,9 @@ public class NotificationReadPlatformServiceImpl implements NotificationReadPlat
 
         if (searchParameters.hasOrderBy()) {
             final String orderBy = searchParameters.getOrderBy();
+            if (!SORTABLE_ATTRIBUTES.contains(orderBy)) {
+                throw new InputValidationException("orderBy column '" + orderBy + "' is not supported");
+            }
             final Sort.Direction direction = "ASC".equalsIgnoreCase(searchParameters.getSortOrder()) ? Sort.Direction.ASC
                     : Sort.Direction.DESC;
             sort = Sort.by(direction, orderBy);

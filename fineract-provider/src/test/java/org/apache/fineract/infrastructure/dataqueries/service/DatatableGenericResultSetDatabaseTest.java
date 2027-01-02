@@ -37,7 +37,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.exception.PlatformDataIntegrityException;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseIndependentQueryService;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseTypeResolver;
@@ -181,7 +181,7 @@ class DatatableGenericResultSetDatabaseTest extends QuerydslDatabaseTest {
         assertThat(read(10L, "\"Birth Date\" dEsC", null).getData()).extracting(row -> row.getRow().getFirst()).containsExactly(2L, 1L);
         assertThat(read(10L, "`Birth Date` ASC", null).getData()).extracting(row -> row.getRow().getFirst()).containsExactly(1L, 2L);
         assertThat(read(10L, "order", null).getData()).extracting(row -> row.getRow().getFirst()).containsExactly(2L, 1L);
-        final PlatformDataIntegrityException error = assertThrows(PlatformDataIntegrityException.class,
+        final PlatformApiDataValidationException error = assertThrows(PlatformApiDataValidationException.class,
                 () -> read(10L, "id DESC, order", null));
         assertThat(error.getGlobalisationMessageCode()).isEqualTo("error.msg.datatables.orderby.invalid");
     }

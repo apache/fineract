@@ -120,7 +120,7 @@ public class RejectedRequestHeadersIntegrationTest {
      * Extends {@link X509ExtendedTrustManager}, not {@code X509TrustManager}: for a plain one, {@link HttpClient} would
      * still check the certificate's host name.
      */
-    private static final class TrustAllCertificates extends X509ExtendedTrustManager {
+    static final class TrustAllCertificates extends X509ExtendedTrustManager {
 
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String authType) {}

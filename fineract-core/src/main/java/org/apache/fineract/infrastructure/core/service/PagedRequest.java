@@ -24,6 +24,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.Data;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.fineract.infrastructure.security.exception.InputValidationException;
+import org.apache.fineract.infrastructure.security.utils.SqlIdentifierValidator;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
@@ -60,7 +63,16 @@ public class PagedRequest<T> {
         private Sort.Direction direction;
         private String property;
 
+        // Enum binding ignores case by the rules of Java, which also accepts some non-ASCII letters
+        public void setDirection(final String direction) {
+            this.direction = StringUtils.isBlank(direction) ? null
+                    : Sort.Direction.valueOf(SqlIdentifierValidator.validateSortOrder(direction));
+        }
+
         private Sort.Order toOrder() {
+            if (StringUtils.isBlank(property) || property.contains(".") || !StringUtils.isAsciiPrintable(property)) {
+                throw new InputValidationException("sort property must be a column name");
+            }
             return new Sort.Order(direction, property);
         }
     }

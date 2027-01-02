@@ -52,7 +52,7 @@ final class SavingAccountMapper implements RowMapper<SavingsAccountData> {
         sqlBuilder.append("c.id as clientId, c.display_name as clientName, ");
         sqlBuilder.append("g.id as groupId, g.display_name as groupName, ");
         sqlBuilder.append("sp.id as productId, sp.name as productName, ");
-        sqlBuilder.append("s.id fieldOfficerId, s.display_name as fieldOfficerName, ");
+        sqlBuilder.append("s.id as fieldOfficerId, s.display_name as fieldOfficerName, ");
         sqlBuilder.append("sa.status_enum as statusEnum, ");
         sqlBuilder.append("sa.sub_status_enum as subStatusEnum, ");
         sqlBuilder.append("sa.reason_for_block as reasonForBlock, ");

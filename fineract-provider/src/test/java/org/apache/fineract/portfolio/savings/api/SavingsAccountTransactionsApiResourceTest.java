@@ -56,7 +56,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
 class SavingsAccountTransactionsApiResourceTest {
@@ -242,7 +241,7 @@ class SavingsAccountTransactionsApiResourceTest {
         when(toApiJsonSerializer.serialize(page)).thenReturn("serialized");
 
         String result = underTest.searchTransactions(savingsExternalId, "2024-01-10", "2024-01-20", null, null, new BigDecimal("10.00"),
-                new BigDecimal("20.00"), "1,2", true, false, 1, 2, "id", Sort.Direction.ASC, "en", "yyyy-MM-dd");
+                new BigDecimal("20.00"), "1,2", true, false, 1, 2, "id", "asc", "en", "yyyy-MM-dd");
 
         assertThat(result).isEqualTo("serialized");
         verify(transactionsSearchService).searchTransactions(eq(resolvedSavingsId),
