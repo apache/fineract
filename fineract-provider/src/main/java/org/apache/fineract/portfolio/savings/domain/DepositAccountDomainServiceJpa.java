@@ -43,6 +43,9 @@ import org.apache.fineract.infrastructure.core.domain.ExternalId;
 import org.apache.fineract.infrastructure.core.exception.GeneralPlatformDomainRuleException;
 import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ExternalIdFactory;
+import org.apache.fineract.infrastructure.core.service.MathUtil;
+import org.apache.fineract.organisation.monetary.domain.MonetaryCurrency;
+import org.apache.fineract.organisation.monetary.domain.Money;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.apache.fineract.portfolio.account.data.AccountTransferDTO;
 import org.apache.fineract.portfolio.account.domain.AccountTransferType;
@@ -371,25 +374,31 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
                 || onClosureType == DepositAccountOnClosureType.REINVEST_PRINCIPAL_ONLY) {
             BigDecimal reInvestAmount;
             if (onClosureType == DepositAccountOnClosureType.REINVEST_PRINCIPAL_ONLY) {
-                reInvestAmount = account.getDepositAmount();
+                reInvestAmount = principalToReinvest(account);
             } else {
                 reInvestAmount = account.getAccountBalance();
             }
-            RecurringDepositAccount reinvestedDeposit = account.reInvest(reInvestAmount);
-            this.savingsAccountRepository.save(reinvestedDeposit);
+            final ExternalId externalId = this.externalIdFactory.create();
+            RecurringDepositAccount reinvestedDeposit = account.reInvest(reInvestAmount, externalId);
+            this.savingsAccountRepository.saveAndFlush(reinvestedDeposit);
+            autoGenerateAccountNumber(reinvestedDeposit);
             final CalendarInstance calendarInstance = getCalendarInstance(account, reinvestedDeposit);
             this.calendarInstanceRepository.save(calendarInstance);
             final Calendar calendar = calendarInstance.getCalendar();
             final PeriodFrequencyType frequencyType = CalendarFrequencyType.from(CalendarUtils.getFrequency(calendar.getRecurrence()));
-            final Long relaxingDaysConfigForPivotDate = this.configurationDomainService.retrieveRelaxingDaysConfigForPivotDate();
             Integer frequency = CalendarUtils.getInterval(calendar.getRecurrence());
             frequency = frequency == -1 ? 1 : frequency;
             reinvestedDeposit.generateSchedule(frequencyType, frequency, calendar);
-            reinvestedDeposit.processAccountUponActivation(fmt, postReversals, relaxingDaysConfigForPivotDate);
+            final Money openingDeposit = reinvestedDeposit.activateWithBalance();
+            if (openingDeposit.isGreaterThanZero()) {
+                // the payment details of the closure go on both sides, so that the reinvested money returns to the fund
+                // source that the withdrawal takes it from
+                this.savingsAccountDomainService.handleDeposit(reinvestedDeposit, fmt, closedDate, openingDeposit.getAmount(),
+                        paymentDetail, isAccountTransfer, isRegularTransaction, false);
+            }
             this.depositAccountInterestCalculationService.updateMaturityDateAndAmount(reinvestedDeposit, mc, isPreMatureClosure,
                     isSavingsInterestPostingAtCurrentPeriodEnd, financialYearBeginningMonth);
             this.savingsAccountRepository.save(reinvestedDeposit);
-            autoGenerateAccountNumber(reinvestedDeposit);
 
             final SavingsAccountTransaction withdrawal = handleClosureWithdrawal(account, fmt, closedDate, account.getAccountBalance(),
                     paymentDetail, isRegularTransaction, existingTransactionIds, existingReversedTransactionIds);
@@ -422,6 +431,22 @@ public class DepositAccountDomainServiceJpa implements DepositAccountDomainServi
         postJournalEntries(account, existingTransactionIds, existingReversedTransactionIds, isAccountTransfer);
 
         return savingsTransactionId;
+    }
+
+    /**
+     * The deposit amount of a recurring deposit is the planned one: it also counts the instalments that were never
+     * paid. No more than the principal that the account holds can be reinvested, which is its balance without the
+     * interest posted on it, net of withholding tax.
+     */
+    private BigDecimal principalToReinvest(final RecurringDepositAccount account) {
+        final SavingsAccountSummary summary = account.getSummary();
+        final MonetaryCurrency currency = account.getCurrency();
+        final Money netInterest = Money.of(currency, summary.getTotalInterestPosted()).minus(summary.getTotalWithholdTax());
+        final Money principalHeld = summary.getAccountBalance(currency).minus(netInterest);
+        if (!principalHeld.isGreaterThanZero()) {
+            return BigDecimal.ZERO;
+        }
+        return MathUtil.min(principalHeld.getAmount(), account.getDepositAmount(), true);
     }
 
     private CalendarInstance getCalendarInstance(final RecurringDepositAccount account, RecurringDepositAccount reinvestedDeposit) {

@@ -322,7 +322,7 @@ class DepositAccountRateChartOverriddenTest {
         ReflectionTestUtils.setField(account, "lockinPeriodFrequency", 1);
         ReflectionTestUtils.setField(account, "closedOnDate", LocalDate.of(2024, 6, 1));
 
-        RecurringDepositAccount reinvested = account.reInvest(new BigDecimal("10000"));
+        RecurringDepositAccount reinvested = account.reInvest(new BigDecimal("10000"), ExternalId.empty());
         assertNotNull(reinvested);
         assertEquals(0, new BigDecimal("9.50").compareTo(reinvested.getNominalAnnualInterestRate()));
         DepositAccountTermAndPreClosure term = (DepositAccountTermAndPreClosure) ReflectionTestUtils.getField(reinvested,
