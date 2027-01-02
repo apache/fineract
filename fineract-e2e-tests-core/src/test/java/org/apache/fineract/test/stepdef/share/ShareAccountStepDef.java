@@ -26,7 +26,9 @@ import io.cucumber.java.en.When;
 import lombok.RequiredArgsConstructor;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.models.AccountRequest;
+import org.apache.fineract.client.models.GetAccountsPurchasedShares;
 import org.apache.fineract.client.models.GetAccountsTypeAccountIdResponse;
+import org.apache.fineract.client.models.PostAccountsRequestedShares;
 import org.apache.fineract.client.models.PostAccountsTypeAccountIdRequest;
 import org.apache.fineract.client.models.PostSavingsAccountsResponse;
 import org.apache.fineract.test.stepdef.AbstractStepDef;
@@ -59,6 +61,7 @@ public class ShareAccountStepDef extends AbstractStepDef {
         Long shareAccountId = ok(() -> fineractClient.shareAccount().createShareAccount(SHARE, request)).getResourceId();
         assertThat(shareAccountId).isNotNull();
         testContext().set(shareAccountKey(savingsAccountAlias), shareAccountId);
+        testContext().set("makerCheckerReference.shareAccountId", String.valueOf(shareAccountId));
     }
 
     @When("Admin approves the share account linked to the {string} EUR savings account on {string} date")
@@ -89,6 +92,33 @@ public class ShareAccountStepDef extends AbstractStepDef {
         Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
         ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, new PostAccountsTypeAccountIdRequest(),
                 "reject"));
+    }
+
+    @When("Admin approves the latest additional shares on the share account linked to the {string} EUR savings account")
+    public void approveLatestAdditionalShares(String savingsAccountAlias) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        Long purchaseId = getLatestPurchaseId(shareAccountId);
+        PostAccountsTypeAccountIdRequest request = new PostAccountsTypeAccountIdRequest()//
+                .addRequestedSharesItem(new PostAccountsRequestedShares().id(purchaseId));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, request, "approveadditionalshares"));
+    }
+
+    @When("Admin rejects the latest additional shares on the share account linked to the {string} EUR savings account")
+    public void rejectLatestAdditionalShares(String savingsAccountAlias) {
+        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
+        Long purchaseId = getLatestPurchaseId(shareAccountId);
+        PostAccountsTypeAccountIdRequest request = new PostAccountsTypeAccountIdRequest()//
+                .addRequestedSharesItem(new PostAccountsRequestedShares().id(purchaseId));
+        ok(() -> fineractClient.shareAccount().handleCommandsShareAccount(SHARE, shareAccountId, request, "rejectadditionalshares"));
+    }
+
+    private Long getLatestPurchaseId(Long shareAccountId) {
+        GetAccountsTypeAccountIdResponse account = ok(() -> fineractClient.shareAccount().retrieveOneShareAccount(shareAccountId, SHARE));
+        assertThat(account.getPurchasedShares()).isNotNull().isNotEmpty();
+        return account.getPurchasedShares().stream()//
+                .map(GetAccountsPurchasedShares::getId)//
+                .max(Long::compareTo)//
+                .orElseThrow();
     }
 
     @Then("Share account linked to the {string} EUR savings account has status {string}")
