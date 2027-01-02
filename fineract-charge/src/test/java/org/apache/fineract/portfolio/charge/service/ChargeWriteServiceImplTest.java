@@ -555,6 +555,44 @@ class ChargeWriteServiceImplTest {
         assertNull(changes.get("feeInterval"));
     }
 
+    @Test
+    void whitespaceOnlyStringsInJsonDoNotClearFeeRecurrence() throws Exception {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":\"   \",\"feeInterval\":\"   \"}",
+                ChargeUpdateRequest.class);
+        request.setLocale(LOCALE);
+
+        assertFalse(request.isFeeFrequencyProvided());
+        assertFalse(request.isFeeIntervalProvided());
+
+        final Map<String, Object> changes = update(request);
+
+        assertEquals(1, charge.getFeeFrequency());
+        assertEquals(2, charge.getFeeInterval());
+        assertNull(changes);
+    }
+
+    @Test
+    void exactIntegerFloatingPointNumbersInJsonDeserializeSuccessfully() throws Exception {
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":3.0,\"feeInterval\":2.0}",
+                ChargeUpdateRequest.class);
+
+        assertTrue(request.isFeeFrequencyProvided());
+        assertTrue(request.isFeeIntervalProvided());
+        assertEquals(3, request.getFeeFrequency());
+        assertEquals(2, request.getFeeInterval());
+    }
+
+    @Test
+    void fractionalFloatingPointNumbersInJsonAreRejected() {
+        assertThrows(Exception.class,
+                () -> new ObjectMapper().readValue("{\"feeFrequency\":3.5}", ChargeUpdateRequest.class));
+    }
+
     // ------------------------------------------------------------- helpers
 
     private Charge create(final ChargeCreateRequest request) {
