@@ -20,6 +20,7 @@
 package org.apache.fineract.infrastructure.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -137,5 +138,13 @@ class MathUtilTest {
     @Test
     void subtractToZeroNeverNegative() {
         assertEquals(0L, MathUtil.subtractToZero(10L, 20L));
+    }
+
+    @Test
+    void isLessThanOrEqualToHandlesNullSecond() {
+        assertTrue(MathUtil.isLessThanOrEqualTo(BigDecimal.ZERO, null));
+        assertTrue(MathUtil.isLessThanOrEqualTo(null, null));
+        assertTrue(MathUtil.isLessThanOrEqualTo(BigDecimal.valueOf(-1), null));
+        assertFalse(MathUtil.isLessThanOrEqualTo(BigDecimal.ONE, null));
     }
 }
