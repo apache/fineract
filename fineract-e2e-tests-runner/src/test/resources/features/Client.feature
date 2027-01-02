@@ -19,6 +19,17 @@ Feature: Client
       | firstName    | lastName |
       | "FirstName2" | "Test2"  |
 
+  @FINERACT-3787
+  Scenario: Retrieve a client's transfer proposal date before proposal, after proposal, and after withdrawal
+    Given Admin sets the business date to "15 January 2025"
+    When Admin creates a client with random data
+    And Admin creates a new office
+    Then The last created client has no transfer proposal date
+    When Admin proposes a transfer of the last created client to the last created office on "2025-01-15"
+    Then The last created client has transfer proposal date "2025-01-15"
+    When Admin withdraws the last created client's transfer proposal
+    Then The last created client has no transfer proposal date
+
   @TestRailId:C119630
   Scenario: Verify recoverable idempotent error on client creation - UC1: retry executes after business date moves, success replays from cache
     When Admin sets the business date to "14 January 2025"

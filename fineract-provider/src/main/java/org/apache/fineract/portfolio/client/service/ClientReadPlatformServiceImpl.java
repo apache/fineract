@@ -18,6 +18,8 @@
  */
 package org.apache.fineract.portfolio.client.service;
 
+import com.querydsl.sql.SQLQueryFactory;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -61,6 +63,7 @@ import org.apache.fineract.portfolio.client.exception.ClientNotFoundException;
 import org.apache.fineract.portfolio.client.mapper.ClientMapper;
 import org.apache.fineract.portfolio.collateralmanagement.service.ClientCollateralReadService;
 import org.apache.fineract.portfolio.group.data.GroupGeneralData;
+import org.apache.fineract.query.QMClient;
 import org.apache.fineract.useradministration.domain.AppUser;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -76,6 +79,7 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
     private final JdbcTemplate jdbcTemplate;
     private final PlatformSecurityContext context;
     private final CodeValueReadPlatformService codeValueReadPlatformService;
+    private final SQLQueryFactory queryFactory;
     // data mappers
     private final PaginationHelper paginationHelper;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
@@ -790,11 +794,12 @@ public class ClientReadPlatformServiceImpl implements ClientReadPlatformService 
 
     @Override
     public LocalDate retrieveClientTransferProposalDate(final Long clientId) {
-        final String sql = "SELECT cl.proposed_transfer_date FROM m_client cl WHERE cl.id = ?";
-        try {
-            return this.jdbcTemplate.queryForObject(sql, LocalDate.class, clientId);
-        } catch (final EmptyResultDataAccessException e) {
+        if (clientId == null) {
             return null;
         }
+        final QMClient cl = new QMClient("cl");
+        final Date result = queryFactory.select(cl.proposedTransferDate).from(cl).where(cl.id.eq(clientId)).fetchOne();
+
+        return result == null ? null : result.toLocalDate();
     }
 }
