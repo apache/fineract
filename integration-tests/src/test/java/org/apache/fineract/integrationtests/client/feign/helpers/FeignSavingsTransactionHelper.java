@@ -177,6 +177,12 @@ public class FeignSavingsTransactionHelper {
                 "modify"));
     }
 
+    public CallFailedRuntimeException modifyTransactionExpectFailure(Long savingsId, Long transactionId,
+            PostSavingsAccountBulkReversalTransactionsRequest request) {
+        return fail(() -> fineractClient.savingsAccountTransactions().adjustSavingsAccountTransaction(savingsId, transactionId, request,
+                "modify"));
+    }
+
     public SavingsAccountTransactionData getTransaction(Long savingsId, Long transactionId) {
         return ok(() -> fineractClient.savingsAccountTransactions().retrieveOneSavingsAccountTransaction(savingsId, transactionId));
     }
