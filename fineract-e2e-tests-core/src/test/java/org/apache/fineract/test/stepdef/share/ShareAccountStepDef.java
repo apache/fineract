@@ -121,11 +121,6 @@ public class ShareAccountStepDef extends AbstractStepDef {
                 .orElseThrow();
     }
 
-    @When("Admin remembers the share account linked to the {string} EUR savings account as {string}")
-    public void rememberShareAccount(String savingsAccountAlias, String name) {
-        Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
-    }
-
     @Then("Share account linked to the {string} EUR savings account has status {string}")
     public void verifyShareAccountStatus(String savingsAccountAlias, String expectedStatus) {
         Long shareAccountId = testContext().get(shareAccountKey(savingsAccountAlias));
