@@ -35,6 +35,7 @@ import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.services.SelfDividendApi;
 import org.apache.fineract.client.models.AccountRequest;
 import org.apache.fineract.client.models.GetShareProductDividendDetailsPageItems;
+import org.apache.fineract.client.models.GetShareProductDividendsPageItems;
 import org.apache.fineract.client.models.PostAccountsTypeAccountIdRequest;
 import org.apache.fineract.client.models.PostProductsTypeRequest;
 import org.apache.fineract.client.models.PostSavingsAccountsResponse;
@@ -122,6 +123,38 @@ public class ShareDividendStepDef extends AbstractStepDef {
         Long dividendId = ok(() -> dividends().createShareDividend(productId, request)).getSubResourceId();
         ok(() -> dividends().updateShareDividend(productId, dividendId, "approve", "{}"));
         testContext().set(TestContextKey.SHARE_DIVIDEND_ID, dividendId);
+    }
+
+    @When("Admin creates a share dividend of {string} for {string} to {string}")
+    public void createShareDividend(String amount, String startDate, String endDate) {
+        Long productId = testContext().get(TestContextKey.SHARE_PRODUCT_ID);
+        PostShareProductDividendsRequest request = new PostShareProductDividendsRequest()//
+                .dividendAmount(new BigDecimal(amount))//
+                .dividendPeriodStartDate(startDate)//
+                .dividendPeriodEndDate(endDate)//
+                .dateFormat(SavingsAccountStepDef.DATE_FORMAT)//
+                .locale(LOCALE);
+        Long dividendId = ok(() -> dividends().createShareDividend(productId, request)).getSubResourceId();
+        testContext().set(TestContextKey.SHARE_DIVIDEND_ID, dividendId);
+        testContext().set("makerCheckerReference.shareProductId", String.valueOf(productId));
+        testContext().set("makerCheckerReference.shareDividendId", String.valueOf(dividendId));
+    }
+
+    @When("Admin deletes the pending share dividend")
+    public void deletePendingShareDividend() {
+        Long productId = testContext().get(TestContextKey.SHARE_PRODUCT_ID);
+        Long dividendId = testContext().get(TestContextKey.SHARE_DIVIDEND_ID);
+        ok(() -> dividends().deleteShareDividend(productId, dividendId));
+    }
+
+    @Then("The share dividend is no longer present")
+    public void verifyShareDividendDeleted() {
+        Long productId = testContext().get(TestContextKey.SHARE_PRODUCT_ID);
+        Long dividendId = testContext().get(TestContextKey.SHARE_DIVIDEND_ID);
+        List<GetShareProductDividendsPageItems> dividends = ok(() -> dividends().retrieveAllShareDividends(productId, Map.of()))
+                .getPageItems();
+        boolean exists = dividends.stream().anyMatch(d -> dividendId.equals(d.getId()));
+        assertThat(exists).as("Dividend %s should be deleted", dividendId).isFalse();
     }
 
     @Then("Share dividend details have the following data:")
