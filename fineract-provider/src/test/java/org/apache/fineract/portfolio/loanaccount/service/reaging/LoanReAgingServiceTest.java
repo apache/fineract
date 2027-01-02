@@ -52,6 +52,7 @@ import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanSchedul
 import org.apache.fineract.portfolio.loanaccount.repository.LoanCapitalizedIncomeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanaccount.service.LoanAssembler;
+import org.apache.fineract.portfolio.loanaccount.service.LoanBalanceService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanDisbursementDataReadService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanRepaymentScheduleService;
 import org.apache.fineract.portfolio.loanaccount.service.LoanScheduleService;
@@ -105,6 +106,8 @@ class LoanReAgingServiceTest {
     private LoanDisbursementDataReadService loanDisbursementDataReadService;
     @Mock
     private LoanCapitalizedIncomeBalanceRepository loanCapitalizedIncomeBalanceRepository;
+    @Mock
+    private LoanBalanceService loanBalanceService;
 
     @InjectMocks
     private LoanReAgingService underTest;
@@ -177,7 +180,7 @@ class LoanReAgingServiceTest {
         given(loan.getPrincipal()).willReturn(amount);
         given(loan.getInArrearsTolerance()).willReturn(zero);
         given(loan.getDisbursementDate()).willReturn(LocalDate.of(2026, 1, 1));
-        given(loan.getTotalPrincipalOutstandingUntil(any())).willReturn(amount);
+        given(loanBalanceService.getTotalPrincipalOutstandingUntil(any(), any())).willReturn(amount);
         given(loan.getActiveLoanTermVariations()).willReturn(List.of());
         given(loan.getRepaymentScheduleInstallments()).willReturn(List.of());
         given(loan.isInterestRecalculationEnabled()).willReturn(false);
