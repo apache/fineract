@@ -135,7 +135,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
 
     @Override
     public List<SmsData> retrieveAllPending(final Long campaignId, final Integer limit) {
-        final String sqlPlusLimit = limit > 0 ? " " + sqlGenerator.limit(limit) : "";
+        final String sqlPlusLimit = limit != null && limit > 0 ? " " + sqlGenerator.limit(limit) : "";
         String sql = "select " + this.smsRowMapper.schema() + " where smo.status_enum = ?";
         List<Object> params = new ArrayList<>();
         params.add(SmsMessageStatusType.PENDING.getValue());
@@ -157,7 +157,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
         final QSmsCampaign smc = new QSmsCampaign("smc");
         final SQLQuery<Tuple> query = selectSms(smo, smc).where(
                 smo.statusEnum.in(SmsMessageStatusType.WAITING_FOR_DELIVERY_REPORT.getValue(), SmsMessageStatusType.SENT.getValue()));
-        if (limit > 0) {
+        if (limit != null && limit > 0) {
             query.limit(limit);
         }
         return query.fetch().stream().map(row -> mapSms(row, smo, smc)).toList();
@@ -223,7 +223,7 @@ public class SmsReadPlatformServiceImpl implements SmsReadPlatformService {
         final QSmsMessagesOutbound smo = new QSmsMessagesOutbound("smo");
         final QSmsCampaign smc = new QSmsCampaign("smc");
         final SQLQuery<Tuple> query = selectSms(smo, smc).where(smo.statusEnum.eq(SmsMessageStatusType.FAILED.getValue()));
-        if (limit > 0) {
+        if (limit != null && limit > 0) {
             query.limit(limit);
         }
 

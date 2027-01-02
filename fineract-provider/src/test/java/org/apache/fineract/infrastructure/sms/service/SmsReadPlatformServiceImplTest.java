@@ -22,8 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,8 +52,10 @@ import org.apache.fineract.infrastructure.sms.data.SmsData;
 import org.apache.fineract.infrastructure.sms.domain.SmsMessageStatusType;
 import org.apache.fineract.infrastructure.sms.exception.SmsNotFoundException;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 class SmsReadPlatformServiceImplTest {
 
@@ -233,6 +238,33 @@ class SmsReadPlatformServiceImplTest {
         assertSentMessages(MySQLTemplates.builder().build(), 0);
     }
 
+    @Test
+    void retrieveAllSentOmitsLimitWhenNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+
+        assertTrue(service.retrieveAllSent(null).isEmpty());
+        assertEquals(1, executedSql.size());
+        assertTrue(!normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
+    }
+
+    @Test
+    void retrieveAllPendingByCampaignOmitsLimitWhenNull() {
+        final JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        final DatabaseSpecificSQLGenerator sqlGenerator = mock(DatabaseSpecificSQLGenerator.class);
+        when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class))).thenReturn(List.of());
+        final SmsReadPlatformServiceImpl service = new SmsReadPlatformServiceImpl(jdbcTemplate, sqlGenerator, mock(PaginationHelper.class),
+                mock(ColumnValidator.class), mock(SqlValidator.class),
+                new SQLQueryFactory(new Configuration(PostgreSQLTemplates.builder().build()), () -> connection));
+        service.init();
+
+        assertTrue(service.retrieveAllPending(5L, null).isEmpty());
+
+        final ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).query(sqlCaptor.capture(), any(RowMapper.class), any(Object[].class));
+        assertTrue(!sqlCaptor.getValue().toLowerCase(java.util.Locale.ROOT).contains("limit "));
+        verify(sqlGenerator, never()).limit(anyInt());
+    }
+
     private void assertSentMessages(final SQLTemplates templates, final int limit) throws SQLException {
         final SmsReadPlatformServiceImpl service = service(templates,
                 messageRow(1L, null, 20L, null, SmsMessageStatusType.SENT, "5551234", "Reminder", 7L, "Campaign"));
@@ -331,6 +363,26 @@ class SmsReadPlatformServiceImplTest {
     void retrieveAllDeliveredOmitsLimitWhenNull() throws SQLException {
         final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
         assertTrue(service.retrieveAllDelivered(null).isEmpty());
+        assertTrue(!normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
+    }
+
+    @Test
+    void retrieveAllFailedFiltersStatusAndHonorsLimitOnBothDialects() throws SQLException {
+        for (final SQLTemplates templates : List.of(PostgreSQLTemplates.builder().build(), MySQLTemplates.builder().build())) {
+            final SmsReadPlatformServiceImpl service = service(templates,
+                    messageRow(1L, null, 20L, null, SmsMessageStatusType.FAILED, "5551234", "Failed", 7L, "Campaign"));
+            final List<SmsData> messages = service.retrieveAllFailed(2);
+            assertEquals(SmsMessageStatusType.FAILED.getCode(), messages.get(0).getStatus().getCode());
+            assertTrue(normalize(executedSql.get(executedSql.size() - 1)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
+            Mockito.verify(statement).setInt(1, SmsMessageStatusType.FAILED.getValue());
+            Mockito.reset(statement);
+        }
+    }
+
+    @Test
+    void retrieveAllFailedOmitsLimitWhenNull() throws SQLException {
+        final SmsReadPlatformServiceImpl service = service(PostgreSQLTemplates.builder().build());
+        assertTrue(service.retrieveAllFailed(null).isEmpty());
         assertTrue(!normalize(executedSql.get(0)).toLowerCase(java.util.Locale.ROOT).contains("limit "));
     }
 
