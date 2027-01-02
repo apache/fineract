@@ -82,6 +82,7 @@ import org.apache.fineract.portfolio.loanproduct.domain.InterestMethod;
 import org.apache.fineract.portfolio.loanproduct.domain.InterestRecalculationCompoundingMethod;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanPreCloseInterestCalculationStrategy;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
+import org.apache.fineract.portfolio.loanproduct.domain.LoanProductInterestRecalculationDetails;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductPaymentAllocationRule;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProductValueConditionType;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanRescheduleStrategyMethod;
@@ -1175,9 +1176,13 @@ public final class LoanProductDataValidator {
     private void validateInterestRecalculationParams(final JsonElement element, final DataValidatorBuilder baseDataValidator,
             final LoanProduct loanProduct) {
 
+        final LoanProductInterestRecalculationDetails existingDetails = loanProduct == null ? null
+                : loanProduct.getProductInterestRecalculationDetails();
+        final boolean requireRecalculationParams = existingDetails == null;
+
         InterestRecalculationCompoundingMethod compoundingMethod = null;
 
-        if (loanProduct == null || this.fromApiJsonHelper
+        if (requireRecalculationParams || this.fromApiJsonHelper
                 .parameterExists(LoanProductConstants.interestRecalculationCompoundingMethodParameterName, element)) {
             final Integer interestRecalculationCompoundingMethod = this.fromApiJsonHelper.extractIntegerNamed(
                     LoanProductConstants.interestRecalculationCompoundingMethodParameterName, element, Locale.getDefault());
@@ -1189,15 +1194,15 @@ public final class LoanProductDataValidator {
         }
 
         if (compoundingMethod == null) {
-            if (loanProduct == null) {
+            if (existingDetails == null) {
                 compoundingMethod = InterestRecalculationCompoundingMethod.NONE;
             } else {
                 compoundingMethod = InterestRecalculationCompoundingMethod
-                        .fromInt(loanProduct.getProductInterestRecalculationDetails().getInterestRecalculationCompoundingMethod());
+                        .fromInt(existingDetails.getInterestRecalculationCompoundingMethod());
             }
         }
 
-        if (loanProduct == null
+        if (requireRecalculationParams
                 || this.fromApiJsonHelper.parameterExists(LoanProductConstants.rescheduleStrategyMethodParameterName, element)) {
             final Integer rescheduleStrategyMethod = this.fromApiJsonHelper
                     .extractIntegerNamed(LoanProductConstants.rescheduleStrategyMethodParameterName, element, Locale.getDefault());
@@ -1209,6 +1214,8 @@ public final class LoanProductDataValidator {
             String loanScheduleType = LoanScheduleType.CUMULATIVE.toString();
             if (fromApiJsonHelper.parameterExists(LoanProductConstants.LOAN_SCHEDULE_TYPE, element)) {
                 loanScheduleType = fromApiJsonHelper.extractStringNamed(LoanProductConstants.LOAN_SCHEDULE_TYPE, element);
+            } else if (loanProduct != null) {
+                loanScheduleType = loanProduct.getLoanProductRelatedDetail().getLoanScheduleType().name();
             }
             if (LoanScheduleType.CUMULATIVE.equals(LoanScheduleType.valueOf(loanScheduleType))
                     && fromApiJsonHelper.parameterExists(LoanProductConstants.disallowInterestCalculationOnPastDueParamName, element)) {
@@ -1223,7 +1230,7 @@ public final class LoanProductDataValidator {
                         "Adjust last, unpaid period is only supported for Progressive loan schedule type");
             }
 
-            if (LoanScheduleType.PROGRESSIVE.equals(LoanScheduleType.valueOf(loanScheduleType))
+            if (LoanScheduleType.PROGRESSIVE.equals(LoanScheduleType.valueOf(loanScheduleType)) && loanRescheduleStrategyMethod != null
                     && !LoanRescheduleStrategyMethod.ADJUST_LAST_UNPAID_PERIOD.equals(loanRescheduleStrategyMethod)) {
                 baseDataValidator.reset().parameter(LoanProductConstants.rescheduleStrategyMethodParameterName).failWithCode(
                         "reschedule.strategy.method.not.supported.for.loan.schedule.type.progressive",
@@ -1234,7 +1241,7 @@ public final class LoanProductDataValidator {
 
         RecalculationFrequencyType frequencyType = null;
 
-        if (loanProduct == null
+        if (requireRecalculationParams
                 || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationRestFrequencyTypeParameterName, element)) {
             final Integer recalculationRestFrequencyType = this.fromApiJsonHelper
                     .extractIntegerNamed(LoanProductConstants.recalculationRestFrequencyTypeParameterName, element, Locale.getDefault());
@@ -1246,31 +1253,31 @@ public final class LoanProductDataValidator {
         }
 
         if (frequencyType == null) {
-            if (loanProduct == null) {
+            if (existingDetails == null) {
                 frequencyType = RecalculationFrequencyType.INVALID;
             } else {
-                frequencyType = loanProduct.getProductInterestRecalculationDetails().getRestFrequencyType();
+                frequencyType = existingDetails.getRestFrequencyType();
             }
         }
 
         validateRestFrequencyTypeForProgressiveLoan(element, baseDataValidator, loanProduct, frequencyType);
 
         if (!frequencyType.isSameAsRepayment()) {
-            if (loanProduct == null || this.fromApiJsonHelper
+            if (requireRecalculationParams || this.fromApiJsonHelper
                     .parameterExists(LoanProductConstants.recalculationRestFrequencyIntervalParameterName, element)) {
                 final Integer recurrenceInterval = this.fromApiJsonHelper.extractIntegerNamed(
                         LoanProductConstants.recalculationRestFrequencyIntervalParameterName, element, Locale.getDefault());
                 baseDataValidator.reset().parameter(LoanProductConstants.recalculationRestFrequencyIntervalParameterName)
                         .value(recurrenceInterval).notNull();
             }
-            if (loanProduct == null
+            if (requireRecalculationParams
                     || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationRestFrequencyNthDayParamName, element)
                     || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationRestFrequencyWeekdayParamName, element)) {
                 CalendarUtils.validateNthDayOfMonthFrequency(baseDataValidator,
                         LoanProductConstants.recalculationRestFrequencyNthDayParamName,
                         LoanProductConstants.recalculationRestFrequencyWeekdayParamName, element, this.fromApiJsonHelper);
             }
-            if (loanProduct == null
+            if (requireRecalculationParams
                     || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationRestFrequencyOnDayParamName, element)) {
                 final Integer recalculationRestFrequencyOnDay = this.fromApiJsonHelper
                         .extractIntegerNamed(LoanProductConstants.recalculationRestFrequencyOnDayParamName, element, Locale.getDefault());
@@ -1282,7 +1289,7 @@ public final class LoanProductDataValidator {
         if (compoundingMethod.isCompoundingEnabled()) {
             RecalculationFrequencyType compoundingFrequencyType = null;
 
-            if (loanProduct == null || this.fromApiJsonHelper
+            if (requireRecalculationParams || this.fromApiJsonHelper
                     .parameterExists(LoanProductConstants.recalculationCompoundingFrequencyTypeParameterName, element)) {
                 final Integer recalculationCompoundingFrequencyType = this.fromApiJsonHelper.extractIntegerNamed(
                         LoanProductConstants.recalculationCompoundingFrequencyTypeParameterName, element, Locale.getDefault());
@@ -1308,15 +1315,15 @@ public final class LoanProductDataValidator {
             }
 
             if (compoundingFrequencyType == null) {
-                if (loanProduct == null) {
+                if (existingDetails == null) {
                     compoundingFrequencyType = RecalculationFrequencyType.INVALID;
                 } else {
-                    compoundingFrequencyType = loanProduct.getProductInterestRecalculationDetails().getCompoundingFrequencyType();
+                    compoundingFrequencyType = existingDetails.getCompoundingFrequencyType();
                 }
             }
 
             if (!compoundingFrequencyType.isSameAsRepayment()) {
-                if (loanProduct == null || this.fromApiJsonHelper
+                if (requireRecalculationParams || this.fromApiJsonHelper
                         .parameterExists(LoanProductConstants.recalculationCompoundingFrequencyIntervalParameterName, element)) {
                     final Integer recurrenceInterval = this.fromApiJsonHelper.extractIntegerNamed(
                             LoanProductConstants.recalculationCompoundingFrequencyIntervalParameterName, element, Locale.getDefault());
@@ -1330,7 +1337,7 @@ public final class LoanProductDataValidator {
                     baseDataValidator.reset().parameter(LoanProductConstants.recalculationCompoundingFrequencyIntervalParameterName)
                             .value(recurrenceInterval).notNull().integerInMultiplesOfNumber(repaymentEvery);
                 }
-                if (loanProduct == null
+                if (requireRecalculationParams
                         || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationCompoundingFrequencyNthDayParamName,
                                 element)
                         || this.fromApiJsonHelper.parameterExists(LoanProductConstants.recalculationCompoundingFrequencyWeekdayParamName,
@@ -1339,7 +1346,7 @@ public final class LoanProductDataValidator {
                             LoanProductConstants.recalculationCompoundingFrequencyNthDayParamName,
                             LoanProductConstants.recalculationCompoundingFrequencyWeekdayParamName, element, this.fromApiJsonHelper);
                 }
-                if (loanProduct == null || this.fromApiJsonHelper
+                if (requireRecalculationParams || this.fromApiJsonHelper
                         .parameterExists(LoanProductConstants.recalculationCompoundingFrequencyOnDayParamName, element)) {
                     final Integer recalculationRestFrequencyOnDay = this.fromApiJsonHelper.extractIntegerNamed(
                             LoanProductConstants.recalculationCompoundingFrequencyOnDayParamName, element, Locale.getDefault());
