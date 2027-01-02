@@ -594,7 +594,7 @@ public class ChargeValidationTest {
     @Test
     public void updateLoanChargeClearingFeeFrequencyWithNonNullFeeIntervalFails() {
         final Charge charge = charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, ChargeCalculationType.FLAT,
-                                     ChargePaymentMode.REGULAR, null);
+                ChargePaymentMode.REGULAR, null);
         charge.setFeeFrequency(1);
         charge.setFeeInterval(2);
         givenCharge(charge);
@@ -602,20 +602,20 @@ public class ChargeValidationTest {
         request.setFeeFrequency(null);
         request.setFeeInterval(3);
         
-                assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_SUPPORTED_WITHOUT_FEE_FREQUENCY);
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_SUPPORTED_WITHOUT_FEE_FREQUENCY);
     }
     
-@Test
-public void updateMonthlySavingsChargeClearingFeeFrequencyWithNonNullFeeIntervalSucceeds() {
-final Charge charge = savingsCharge(ChargeTimeType.MONTHLY_FEE, ChargeCalculationType.FLAT);
-charge.setFeeInterval(1);
-givenCharge(charge);
-final ChargeUpdateRequest request = updateRequest();
-request.setFeeFrequency(null);
-request.setFeeInterval(2);
-
-assertThat(validate(request)).isEmpty();
-}
+    @Test
+    public void updateMonthlySavingsChargeClearingFeeFrequencyWithNonNullFeeIntervalSucceeds() {
+        final Charge charge = savingsCharge(ChargeTimeType.MONTHLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(1);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeFrequency(null);
+        request.setFeeInterval(2);
+        
+        assertThat(validate(request)).isEmpty();
+    }
     
     // ---------------------------------------------------------------- helpers
 
