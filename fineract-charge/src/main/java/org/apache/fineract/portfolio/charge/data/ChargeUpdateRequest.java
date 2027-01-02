@@ -18,7 +18,11 @@
  */
 package org.apache.fineract.portfolio.charge.data;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -72,11 +76,19 @@ public class ChargeUpdateRequest implements Serializable {
     private String monthDayFormat;
     private String locale;
     private String feeOnMonthDay;
+    @Schema(type = "integer", format = "int32", minimum = "0", exclusiveMinimum = true)
     @Positive(message = "{org.apache.fineract.portfolio.charge.fee-interval.positive}")
     private Integer feeInterval;
+    @Schema(type = "integer", format = "int32", minimum = "0", maximum = "3")
     @Min(value = 0, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     @Max(value = 3, message = "{org.apache.fineract.portfolio.charge.fee-frequency.range}")
     private Integer feeFrequency;
+    @JsonIgnore
+    @Hidden
+    private boolean feeIntervalProvided;
+    @JsonIgnore
+    @Hidden
+    private boolean feeFrequencyProvided;
     private Boolean enableFreeWithdrawalCharge;
     @Positive(message = "{org.apache.fineract.portfolio.charge.free-withdrawal-frequency.positive}")
     private Integer freeWithdrawalFrequency;
@@ -99,6 +111,62 @@ public class ChargeUpdateRequest implements Serializable {
     private Integer amortizationDays;
     private String amortizationCalculationType;
     private String amortizationIncomeType;
+
+    @JsonIgnore
+    public void setFeeInterval(final Integer feeInterval) {
+        this.feeInterval = feeInterval;
+        this.feeIntervalProvided = true;
+    }
+
+    @Schema(type = "integer", format = "int32", minimum = "0", exclusiveMinimum = true)
+    @JsonSetter("feeInterval")
+    void deserializeFeeInterval(final JsonNode node) {
+        if (isBlankString(node)) {
+            return;
+        }
+        this.feeInterval = toNullableInteger(node, "feeInterval");
+        this.feeIntervalProvided = true;
+    }
+
+    @JsonIgnore
+    public void setFeeFrequency(final Integer feeFrequency) {
+        this.feeFrequency = feeFrequency;
+        this.feeFrequencyProvided = true;
+    }
+
+    @Schema(type = "integer", format = "int32", minimum = "0", maximum = "3")
+    @JsonSetter("feeFrequency")
+    void deserializeFeeFrequency(final JsonNode node) {
+        if (isBlankString(node)) {
+            return;
+        }
+        this.feeFrequency = toNullableInteger(node, "feeFrequency");
+        this.feeFrequencyProvided = true;
+    }
+
+    private static boolean isBlankString(final JsonNode node) {
+        return node != null && node.isTextual() && node.asText().isBlank();
+    }
+
+    private static Integer toNullableInteger(final JsonNode node, final String fieldName) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isIntegralNumber() && node.canConvertToInt()) {
+            return node.intValue();
+        }
+        if (node.isFloatingPointNumber() && Double.isFinite(node.doubleValue())) {
+            final BigDecimal decimal = node.decimalValue();
+            if (decimal.stripTrailingZeros().scale() <= 0 && decimal.compareTo(BigDecimal.valueOf(Integer.MIN_VALUE)) >= 0
+                    && decimal.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0) {
+                return decimal.intValueExact();
+            }
+        }
+        if (node.isTextual()) {
+            return Integer.valueOf(node.asText().trim());
+        }
+        throw new IllegalArgumentException("Invalid integer value for " + fieldName + ": " + node);
+    }
 
     public MonthDay feeOnMonthDayAsMonthDay() {
         return DateUtils.parseMonthDay(this.feeOnMonthDay, this.monthDayFormat, this.locale);

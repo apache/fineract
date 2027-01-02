@@ -70,6 +70,8 @@ public class ChargeValidationTest {
     private static final String FEE_ON_MONTH_DAY_NOT_SUPPORTED = PREFIX + "fee-on-month-day.not-supported}";
     private static final String FEE_INTERVAL_NOT_NULL = PREFIX + "fee-interval.not-null}";
     private static final String FEE_INTERVAL_MONTHLY_RANGE = PREFIX + "fee-interval.monthly-range}";
+    private static final String FEE_INTERVAL_NOT_SUPPORTED_WITHOUT_FEE_FREQUENCY = PREFIX
+            + "fee-interval.not-supported-without-fee-frequency}";
     private static final String TAX_GROUP_MODIFICATION_NOT_SUPPORTED = PREFIX + "tax-group-id.modification-not-supported}";
     private static final String CHARGE_CALCULATION_TYPE_INVALID_FOR_DOWN_PAYMENT = PREFIX
             + "charge-calculation-type.invalid-for-down-payment}";
@@ -567,6 +569,54 @@ public class ChargeValidationTest {
         assertThat(validate(request)).containsExactly(CHARGE_CALCULATION_TYPE_INVALID);
     }
 
+    @Test
+    public void updateWeeklySavingsChargeWithNullFeeIntervalFails() {
+        final Charge charge = savingsCharge(ChargeTimeType.WEEKLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(2);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeInterval(null);
+
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_NULL);
+    }
+
+    @Test
+    public void updateMonthlySavingsChargeWithNullFeeIntervalFails() {
+        final Charge charge = savingsCharge(ChargeTimeType.MONTHLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(1);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeInterval(null);
+
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_NULL);
+    }
+    
+    @Test
+    public void updateLoanChargeClearingFeeFrequencyWithNonNullFeeIntervalFails() {
+        final Charge charge = charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, ChargeCalculationType.FLAT,
+                ChargePaymentMode.REGULAR, null);
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeFrequency(null);
+        request.setFeeInterval(3);
+        
+        assertThat(validate(request)).containsExactly(FEE_INTERVAL_NOT_SUPPORTED_WITHOUT_FEE_FREQUENCY);
+    }
+    
+    @Test
+    public void updateMonthlySavingsChargeClearingFeeFrequencyWithNonNullFeeIntervalSucceeds() {
+        final Charge charge = savingsCharge(ChargeTimeType.MONTHLY_FEE, ChargeCalculationType.FLAT);
+        charge.setFeeInterval(1);
+        givenCharge(charge);
+        final ChargeUpdateRequest request = updateRequest();
+        request.setFeeFrequency(null);
+        request.setFeeInterval(2);
+        
+        assertThat(validate(request)).isEmpty();
+    }
+    
     // ---------------------------------------------------------------- helpers
 
     private Set<String> validate(final Object request) {

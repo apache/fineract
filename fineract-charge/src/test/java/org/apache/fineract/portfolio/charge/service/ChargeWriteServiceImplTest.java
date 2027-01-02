@@ -32,6 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validator;
 import java.math.BigDecimal;
 import java.util.List;
@@ -455,6 +456,141 @@ class ChargeWriteServiceImplTest {
 
         assertDoesNotThrow(() -> update(updateRequest(r -> r.setChargeTimeType(ChargeTimeType.DISBURSEMENT.getValue()))));
         verify(loanProductChargeUsageChecker, never()).isChargeAttachedToLoanProductNotSupportingDownPaymentCharges(any());
+    }
+
+    @Test
+    void clearingFeeFrequencyAndFeeIntervalWithExplicitNullRemovesRecurrence() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final Map<String, Object> changes = update(updateRequest(r -> {
+            r.setFeeFrequency(null);
+            r.setFeeInterval(null);
+        }));
+
+        assertNull(charge.getFeeFrequency());
+        assertNull(charge.getFeeInterval());
+        assertTrue(changes.containsKey("feeFrequency"));
+        assertNull(changes.get("feeFrequency"));
+        assertTrue(changes.containsKey("feeInterval"));
+        assertNull(changes.get("feeInterval"));
+    }
+
+    @Test
+    void omittingFeeFrequencyAndFeeIntervalRetainsExistingRecurrence() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final Map<String, Object> changes = update(updateRequest(r -> r.setName("updated-name")));
+
+        assertEquals(1, charge.getFeeFrequency());
+        assertEquals(2, charge.getFeeInterval());
+        assertFalse(changes.containsKey("feeFrequency"));
+        assertFalse(changes.containsKey("feeInterval"));
+    }
+
+    @Test
+    void clearingOnlyFeeFrequencyAtomicallyClearsFeeInterval() {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final Map<String, Object> changes = update(updateRequest(r -> r.setFeeFrequency(null)));
+
+        assertNull(charge.getFeeFrequency());
+        assertNull(charge.getFeeInterval());
+        assertTrue(changes.containsKey("feeFrequency"));
+        assertNull(changes.get("feeFrequency"));
+        assertTrue(changes.containsKey("feeInterval"));
+        assertNull(changes.get("feeInterval"));
+    }
+
+    @Test
+    void emptyStringsInJsonDoNotClearFeeRecurrence() throws Exception {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":\"\",\"feeInterval\":\"\"}",
+                ChargeUpdateRequest.class);
+        request.setLocale(LOCALE);
+
+        assertFalse(request.isFeeFrequencyProvided());
+        assertFalse(request.isFeeIntervalProvided());
+
+        final Map<String, Object> changes = update(request);
+
+        assertEquals(1, charge.getFeeFrequency());
+        assertEquals(2, charge.getFeeInterval());
+        assertNull(changes);
+    }
+
+    @Test
+    void explicitNullsInJsonClearFeeRecurrence() throws Exception {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":null,\"feeInterval\":null}",
+                ChargeUpdateRequest.class);
+        request.setLocale(LOCALE);
+
+        assertTrue(request.isFeeFrequencyProvided());
+        assertTrue(request.isFeeIntervalProvided());
+
+        final Map<String, Object> changes = update(request);
+
+        assertNull(charge.getFeeFrequency());
+        assertNull(charge.getFeeInterval());
+        assertTrue(changes.containsKey("feeFrequency"));
+        assertNull(changes.get("feeFrequency"));
+        assertTrue(changes.containsKey("feeInterval"));
+        assertNull(changes.get("feeInterval"));
+    }
+
+    @Test
+    void whitespaceOnlyStringsInJsonDoNotClearFeeRecurrence() throws Exception {
+        final Charge charge = givenCharge(
+                charge(ChargeAppliesTo.LOAN, ChargeTimeType.OVERDUE_INSTALLMENT, true, ChargePaymentMode.REGULAR));
+        charge.setFeeFrequency(1);
+        charge.setFeeInterval(2);
+
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":\"   \",\"feeInterval\":\"   \"}",
+                ChargeUpdateRequest.class);
+        request.setLocale(LOCALE);
+
+        assertFalse(request.isFeeFrequencyProvided());
+        assertFalse(request.isFeeIntervalProvided());
+
+        final Map<String, Object> changes = update(request);
+
+        assertEquals(1, charge.getFeeFrequency());
+        assertEquals(2, charge.getFeeInterval());
+        assertNull(changes);
+    }
+
+    @Test
+    void exactIntegerFloatingPointNumbersInJsonDeserializeSuccessfully() throws Exception {
+        final ChargeUpdateRequest request = new ObjectMapper().readValue("{\"feeFrequency\":3.0,\"feeInterval\":2.0}",
+                ChargeUpdateRequest.class);
+
+        assertTrue(request.isFeeFrequencyProvided());
+        assertTrue(request.isFeeIntervalProvided());
+        assertEquals(3, request.getFeeFrequency());
+        assertEquals(2, request.getFeeInterval());
+    }
+
+    @Test
+    void fractionalFloatingPointNumbersInJsonAreRejected() {
+        assertThrows(Exception.class,
+                () -> new ObjectMapper().readValue("{\"feeFrequency\":3.5}", ChargeUpdateRequest.class));
     }
 
     // ------------------------------------------------------------- helpers

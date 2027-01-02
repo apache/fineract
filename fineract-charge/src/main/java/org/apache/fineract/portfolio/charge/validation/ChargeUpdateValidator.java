@@ -83,8 +83,8 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
                 : charge.getChargeTimeType();
         final Integer effectiveChargeCalculationType = request.getChargeCalculationType() != null ? request.getChargeCalculationType()
                 : charge.getChargeCalculation();
-        final Integer effectiveFeeInterval = request.getFeeInterval() != null ? request.getFeeInterval() : charge.getFeeInterval();
-        final Integer effectiveFeeFrequency = request.getFeeFrequency() != null ? request.getFeeFrequency() : charge.getFeeFrequency();
+        final Integer effectiveFeeInterval = request.isFeeIntervalProvided() ? request.getFeeInterval() : charge.getFeeInterval();
+        final Integer effectiveFeeFrequency = request.isFeeFrequencyProvided() ? request.getFeeFrequency() : charge.getFeeFrequency();
 
         if (StringUtils.isNotBlank(request.getFeeOnMonthDay()) && request.feeOnMonthDayAsMonthDay() == null) {
             valid = violation(context, MSG_PREFIX + "fee-on-month-day.invalid}", FEE_ON_MONTH_DAY);
@@ -94,6 +94,17 @@ final class ChargeUpdateValidator implements ConstraintValidator<ValidChargeUpda
             valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
         }
 
+        final ChargeTimeType effectiveTimeType = ChargeTimeType.fromInt(effectiveChargeTimeType);
+        if ((effectiveTimeType.isMonthlyFee() || effectiveTimeType.isWeeklyFee()) && request.isFeeIntervalProvided()
+                && effectiveFeeInterval == null) {
+            valid = violation(context, MSG_PREFIX + "fee-interval.not-null}", FEE_INTERVAL);
+        }
+        
+        if (!effectiveTimeType.isMonthlyFee() && !effectiveTimeType.isWeeklyFee() && request.isFeeFrequencyProvided()
+                    && request.getFeeFrequency() == null && request.isFeeIntervalProvided() && request.getFeeInterval() != null) {
+            valid = violation(context, MSG_PREFIX + "fee-interval.not-supported-without-fee-frequency}", FEE_INTERVAL);
+        }
+        
         if (request.getChargeTimeType() != null && !isOneOf(request.getChargeTimeType(), allChargeTimeValues())) {
             valid = violation(context, MSG_PREFIX + "charge-time-type.invalid}", CHARGE_TIME_TYPE);
         }

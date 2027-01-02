@@ -390,15 +390,23 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
 
         applyFeeOnMonthDayChange(charge, request, actualChanges, localeAsInput);
 
-        if (isChanged(request.getFeeInterval(), charge.getFeeInterval())) {
+        if (isChangedOrCleared(request.isFeeIntervalProvided(), request.getFeeInterval(), charge.getFeeInterval())) {
             charge.setFeeInterval(request.getFeeInterval());
             actualChanges.put(FEE_INTERVAL_PARAM_NAME, request.getFeeInterval());
             putLocale(actualChanges, localeAsInput);
         }
 
-        if (isChanged(request.getFeeFrequency(), charge.getFeeFrequency())) {
+        if (isChangedOrCleared(request.isFeeFrequencyProvided(), request.getFeeFrequency(), charge.getFeeFrequency())) {
             charge.setFeeFrequency(request.getFeeFrequency());
             actualChanges.put(FEE_FREQUENCY_PARAM_NAME, request.getFeeFrequency());
+            putLocale(actualChanges, localeAsInput);
+        }
+
+        final ChargeTimeType effectiveChargeTime = ChargeTimeType.fromInt(charge.getChargeTimeType());
+        if (request.isFeeFrequencyProvided() && request.getFeeFrequency() == null && !request.isFeeIntervalProvided()
+                && charge.getFeeInterval() != null && !effectiveChargeTime.isMonthlyFee() && !effectiveChargeTime.isWeeklyFee()) {
+            charge.setFeeInterval(null);
+            actualChanges.put(FEE_INTERVAL_PARAM_NAME, null);
             putLocale(actualChanges, localeAsInput);
         }
 
@@ -540,6 +548,10 @@ public class ChargeWriteServiceImpl implements ChargeWriteService {
 
     private static boolean isChanged(final Object requestValue, final Object currentValue) {
         return requestValue != null && !Objects.equals(requestValue, currentValue);
+    }
+
+    private static boolean isChangedOrCleared(final boolean provided, final Object requestValue, final Object currentValue) {
+        return provided && !Objects.equals(requestValue, currentValue);
     }
 
     /**
